@@ -44,15 +44,27 @@ final class LabEvidenceController extends AbstractController
         summary: 'Seal a recording\'s uploaded evidence under a monad-lab/evidence-manifest/v1 (IP-162)',
         description: 'Body: the manifest. The server hashes every listed artefact it holds and compares. '
             . 'Returns status pending (an artefact is not up yet), verified (sealed), invalid (structure, ownership or a hash disagreed) '
-            . 'or conflict (409: a different manifest is already sealed for this recording). Identical retries return the same receipt.',
+            . 'or conflict (409: a different manifest is already sealed for this recording). Identical retries return the same receipt. '
+            . 'Owner or superadmin. The app does not call this route: the upload path seals a recording when its manifest and metadata.json are up.',
+        security: [['Bearer' => []]],
         tags: ['Lab'],
     )]
-    #[OA\Response(response: 200, description: 'pending or verified')]
-    #[OA\Response(response: 400, description: 'not a JSON object')]
-    #[OA\Response(response: 403, description: 'not the owner of this recording')]
-    #[OA\Response(response: 404, description: 'unknown recording')]
-    #[OA\Response(response: 409, description: 'a different manifest is already sealed')]
-    #[OA\Response(response: 422, description: 'invalid manifest, with reasons')]
+    #[OA\Parameter(name: 'recordingSessionId', in: 'path', required: true, description: 'Recording session id, as in the object key', schema: new OA\Schema(type: 'string'))]
+    #[OA\RequestBody(
+        required: true,
+        description: 'A monad-lab/evidence-manifest/v1 document, at most ' . self::MAX_MANIFEST_BYTES . ' bytes',
+        content: new OA\JsonContent(type: 'object', additionalProperties: true)
+    )]
+    #[OA\Response(response: 200, description: 'pending or verified', content: new OA\JsonContent(ref: '#/components/schemas/SealOutcome'))]
+    #[OA\Response(response: 400, description: 'Body too large or not a JSON object, or a manifest invalid before any row was written', content: new OA\JsonContent(oneOf: [
+        new OA\Schema(ref: '#/components/schemas/SimpleError'),
+        new OA\Schema(ref: '#/components/schemas/SealOutcome'),
+    ]))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
+    #[OA\Response(response: 403, description: 'Not the owner of this recording', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 404, description: 'Unknown recording', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 409, description: 'A different manifest is already sealed', content: new OA\JsonContent(ref: '#/components/schemas/SealOutcome'))]
+    #[OA\Response(response: 422, description: 'Invalid manifest, with reasons', content: new OA\JsonContent(ref: '#/components/schemas/SealOutcome'))]
     public function sealEvidence(string $recordingSessionId, Request $request): JsonResponse
     {
         $user = $this->getUser();
@@ -86,11 +98,40 @@ final class LabEvidenceController extends AbstractController
         summary: 'Seal and reference-receipt status of one recording (IP-162)',
         description: 'Every seal attempt with its disposition and every sweep receipt with its reconciliation status. '
             . 'Owner or superadmin. Carries no radio estimate and no model output.',
+        security: [['Bearer' => []]],
         tags: ['Lab'],
     )]
-    #[OA\Response(response: 200, description: 'seal attempts and receipts')]
-    #[OA\Response(response: 403, description: 'not the owner of this recording')]
-    #[OA\Response(response: 404, description: 'unknown recording')]
+    #[OA\Parameter(name: 'recordingSessionId', in: 'path', required: true, description: 'Recording session id, as in the object key', schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(
+        response: 200,
+        description: 'Seal attempts and receipts',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'recording_session_id', type: 'string'),
+                new OA\Property(property: 'complete', type: 'boolean', description: 'metadata.json has arrived'),
+                new OA\Property(property: 'sealed', type: 'boolean'),
+                new OA\Property(property: 'accepted_manifest_sha256', type: 'string', nullable: true),
+                new OA\Property(property: 'seal_attempts', type: 'array', items: new OA\Items(ref: '#/components/schemas/SealReceipt')),
+                new OA\Property(property: 'references', type: 'array', items: new OA\Items(properties: [
+                    new OA\Property(property: 'recording_session_id', type: 'string'),
+                    new OA\Property(property: 'sweep_id', type: 'string', format: 'uuid'),
+                    new OA\Property(property: 'enrollment_id', type: 'string', format: 'uuid', nullable: true),
+                    new OA\Property(property: 'step_completion_id', type: 'string', format: 'uuid', nullable: true),
+                    new OA\Property(property: 'final_event_id', type: 'string', format: 'uuid', nullable: true),
+                    new OA\Property(property: 'status', type: 'string', enum: ['pending', 'verified', 'invalid', 'conflict']),
+                    new OA\Property(property: 'reasons', type: 'array', items: new OA\Items(type: 'string')),
+                    new OA\Property(property: 'count', nullable: true, description: 'The reference count from the sweep summary'),
+                    new OA\Property(property: 'coverage', nullable: true),
+                    new OA\Property(property: 'phase', nullable: true),
+                    new OA\Property(property: 'received_at', type: 'string', format: 'date-time'),
+                    new OA\Property(property: 'reconciled_at', type: 'string', format: 'date-time', nullable: true),
+                ], type: 'object')),
+            ]
+        )
+    )]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
+    #[OA\Response(response: 403, description: 'Not the owner of this recording', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 404, description: 'Unknown recording', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
     public function references(string $recordingSessionId): JsonResponse
     {
         $user = $this->getUser();

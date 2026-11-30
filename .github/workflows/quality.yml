@@ -10,8 +10,18 @@ jobs:
   static:
     name: Lint and validate
     runs-on: ubuntu-26.04
+    env:
+      # `composer install` ends with the auto-scripts `cache:clear`, which boots the kernel. The test
+      # env takes every value from the committed .env.test; the dev env would need real ones.
+      APP_ENV: test
     steps:
       - uses: actions/checkout@v4
+
+      # Symfony's runtime refuses to boot without a .env file, and the real one is gitignored. Same
+      # minimal file the Dockerfile writes; every value still comes from .env.test or the step env.
+      - name: Create .env
+        working-directory: backend/monad-backend
+        run: printf 'APP_ENV=test\n' > .env
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -77,8 +87,14 @@ jobs:
       # PostgreSQL rather than a double. Doctrine's `when@test` config appends `_test`, so the
       # database the tests actually use is `monad_test`.
       DATABASE_URL: postgresql://monad:monad@127.0.0.1:5432/monad?serverVersion=16&charset=utf8
+      APP_ENV: test
     steps:
       - uses: actions/checkout@v4
+
+      # See the static job: no .env, no kernel boot, so the post-install cache:clear would stop.
+      - name: Create .env
+        working-directory: backend/monad-backend
+        run: printf 'APP_ENV=test\n' > .env
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -89,6 +105,11 @@ jobs:
       - name: Install dependencies
         working-directory: backend/monad-backend
         run: composer install --no-interaction --prefer-dist --no-progress
+
+      # The keypair is gitignored, and the controller tests sign real tokens at /api/auth/login.
+      - name: Generate JWT keypair
+        working-directory: backend/monad-backend
+        run: php bin/console lexik:jwt:generate-keypair --skip-if-exists --no-interaction
 
       - name: Prepare test database
         working-directory: backend/monad-backend
@@ -138,18 +159,30 @@ jobs:
       # The point of this job: prove the image boots, runs its migrations, and answers /api/health
       # unauthenticated. Every previous production incident on this service was a boot-time
       # configuration problem, not a code problem — a green unit test would not have caught one.
+      #
+      # The variables are the ones docker-compose.deploy.yml passes, with inert values. The image
+      # is PHP-FPM (FastCGI on :9000, since 2026-10-22), so the probe is the image's own
+      # HEALTHCHECK command run inside the container, not an HTTP request.
       - name: Boot and probe
         run: |
           docker run -d --name api --network host \
             -e APP_SECRET=ci -e JWT_PASSPHRASE=ci \
             -e "DATABASE_URL=postgresql://monad:monad@127.0.0.1:5432/monad?serverVersion=16&charset=utf8" \
+            -e HETZNER_S3_ENDPOINT=https://example.invalid \
             -e HETZNER_S3_REGION=fsn1 -e HETZNER_S3_BUCKET=ci \
             -e HETZNER_S3_ACCESS_KEY=ci -e HETZNER_S3_SECRET_KEY=ci \
             -e "HETZNER_S3_PRESIGNED_URL_EXPIRY=+15 minutes" \
+            -e MONAD_BETA_RETENTION_DAYS=90 \
+            -e MONAD_PUBLIC_SITE_URL=https://monad.dubec.dev \
+            -e MESSENGER_TRANSPORT_DSN=doctrine://default \
             -e OTEL_TRACES_EXPORTER=none -e OTEL_METRICS_EXPORTER=none \
             monad-api:ci
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8000/api/health | grep -q '"status":"healthy"'; then
+          for i in $(seq 1 120); do
+            if [ "$(docker inspect -f '{{.State.Running}}' api)" != "true" ]; then
+              echo "::error::API container exited during boot"; docker logs api; exit 1
+            fi
+            if docker exec api sh -c 'SCRIPT_FILENAME=/app/public/index.php SCRIPT_NAME=/index.php REQUEST_METHOD=GET REQUEST_URI=/api/health QUERY_STRING= cgi-fcgi -bind -connect 127.0.0.1:9000' 2>/dev/null \
+                | grep -q '"status":"healthy"'; then
               echo "healthy after ${i}s"; exit 0
             fi
             sleep 1

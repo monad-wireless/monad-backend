@@ -43,7 +43,37 @@ class FleetController extends AbstractController
         description: 'Per-node readings and fleet-wide scalars from the metrics store, as a closed allow-list. `reachable: false` means the store could not be read — which is a different fact from a resting fleet, and the caller is expected to say so rather than render zeros. Not reachable from the public Internet; the site calls it over loopback.',
         tags: ['Lab']
     )]
-    #[OA\Response(response: 200, description: 'Fleet snapshot')]
+    #[OA\Response(
+        response: 200,
+        description: 'Fleet snapshot. Absent keys are series the store did not return, which is different from zero.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'reachable', type: 'boolean'),
+                new OA\Property(property: 'read_at', type: 'integer', description: 'Unix seconds'),
+                new OA\Property(
+                    property: 'nodes',
+                    type: 'object',
+                    description: 'Keyed by node host name',
+                    additionalProperties: new OA\AdditionalProperties(properties: [
+                        new OA\Property(
+                            property: 'values',
+                            type: 'object',
+                            description: 'Readings present for this node: soc_temp_c, thermal_headroom_c, nic_temp_c, cpu_busy_pct, memory_used_pct, uptime_seconds, monitor_frames_per_s, burst_rssi_sd_p75_db, burst_rssi_sd_p90_db, burst_age_s, burst_floor_p75_db',
+                            additionalProperties: new OA\AdditionalProperties(type: 'number')
+                        ),
+                        new OA\Property(property: 'capture_active', type: 'boolean', nullable: true, description: 'null when the node runs no capture process'),
+                        new OA\Property(property: 'capture_rate_hz', type: 'number', nullable: true),
+                    ], type: 'object')
+                ),
+                new OA\Property(
+                    property: 'scalars',
+                    type: 'object',
+                    description: 'Fleet-wide values present: nodes_reporting, nodes_expected, capture_processes, nodes_delivering, csi_rate_hz, frames_per_s, csi_records_session, csi_bytes_session, monitor_channel_min, monitor_channel_max, hottest_node_c, nodes_throttled',
+                    additionalProperties: new OA\AdditionalProperties(type: 'number')
+                ),
+            ]
+        )
+    )]
     public function fleet(): JsonResponse
     {
         $snapshot = $this->fleet->snapshot();
@@ -77,7 +107,30 @@ class FleetController extends AbstractController
         description: 'Three allow-listed series per node — capture rate, monitor frames, SoC temperature — resampled onto one shared time grid. `from`, `step` and the array index are the whole clock; a step with no sample is `null`, which is a different fact from a zero and must be drawn as a gap. `reachable: false` means the store could not be read. Not reachable from the public Internet; the site calls it over loopback.',
         tags: ['Lab']
     )]
-    #[OA\Response(response: 200, description: 'Per-node history')]
+    #[OA\Response(
+        response: 200,
+        description: 'Per-node history on one shared time grid',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'reachable', type: 'boolean'),
+                new OA\Property(property: 'read_at', type: 'integer', description: 'Unix seconds'),
+                new OA\Property(property: 'from', type: 'integer', description: 'Unix seconds of index 0'),
+                new OA\Property(property: 'to', type: 'integer', description: 'Unix seconds of the last index'),
+                new OA\Property(property: 'step', type: 'integer', description: 'Seconds between indices'),
+                new OA\Property(property: 'points', type: 'integer', description: 'Length of every series. 0 when unreachable.'),
+                new OA\Property(property: 'series', type: 'array', items: new OA\Items(type: 'string', enum: ['capture_rate_hz', 'monitor_frames_per_s', 'soc_temp_c'])),
+                new OA\Property(
+                    property: 'nodes',
+                    type: 'object',
+                    description: 'Keyed by node host name, then by series name. Every node carries every series.',
+                    additionalProperties: new OA\AdditionalProperties(
+                        type: 'object',
+                        additionalProperties: new OA\AdditionalProperties(type: 'array', items: new OA\Items(type: 'number', nullable: true))
+                    )
+                ),
+            ]
+        )
+    )]
     public function history(): JsonResponse
     {
         $history = $this->fleet->history();

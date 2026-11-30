@@ -61,7 +61,7 @@ class S3Controller extends AbstractController
                     property: 'fileSize',
                     type: 'integer',
                     example: 1048576,
-                    description: 'File size in bytes (max 50 MB)'
+                    description: 'File size in bytes (max 500 MB)'
                 )
             ]
         )
@@ -99,7 +99,7 @@ class S3Controller extends AbstractController
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'code', type: 'string', example: 'STORAGE_301', description: 'Error code'),
-                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (50 MB)', description: 'Human-readable error message')
+                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (500 MB)', description: 'Human-readable error message')
             ]
         )
     )]
@@ -224,12 +224,7 @@ class S3Controller extends AbstractController
         security: [['Bearer' => []]],
         tags: ['Storage']
     )]
-    #[OA\Header(
-        header: 'X-Filename',
-        description: 'Original filename',
-        required: true,
-        schema: new OA\Schema(type: 'string', example: 'ble_data.csv')
-    )]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
     #[OA\RequestBody(
         required: true,
         description: 'Raw binary file content (NOT multipart/form-data)',
@@ -267,7 +262,7 @@ class S3Controller extends AbstractController
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'code', type: 'string', example: 'STORAGE_301'),
-                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (50 MB)')
+                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (500 MB)')
             ]
         )
     )]
@@ -331,31 +326,17 @@ class S3Controller extends AbstractController
         security: [['Bearer' => []]],
         tags: ['Storage']
     )]
-    #[OA\Header(
-        header: 'X-Filename',
-        description: 'Original filename',
-        required: true,
-        schema: new OA\Schema(type: 'string', example: 'ble_data.tsv')
-    )]
-    #[OA\Header(
-        header: 'X-Session-Id',
-        description: 'Lab session UUID',
-        required: true,
-        schema: new OA\Schema(type: 'string', example: '550e8400-e29b-41d4-a716-446655440000')
-    )]
-    #[OA\Header(
-        header: 'X-Participant-Id',
-        description: 'Pseudonymous participant key. Never an e-mail: the account belongs to the game, the dataset carries only the pseudonym.',
-        required: false,
-        schema: new OA\Schema(type: 'string', example: '0198f2c1-1f3f-7c3a-9a1d-2f2b0a5f2f11')
-    )]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
+    #[OA\Parameter(ref: '#/components/parameters/XSessionId')]
+    #[OA\Parameter(ref: '#/components/parameters/XParticipantId')]
     #[OA\RequestBody(
         required: true,
-        description: 'Raw binary file content (NOT multipart/form-data)',
-        content: new OA\MediaType(
-            mediaType: 'text/tab-separated-values',
-            schema: new OA\Schema(type: 'string', format: 'binary')
-        )
+        description: 'Raw file content, not multipart/form-data. Content-Type is stored with the object and defaults to text/tab-separated-values.',
+        content: [
+            new OA\MediaType(mediaType: 'text/tab-separated-values', schema: new OA\Schema(type: 'string', format: 'binary')),
+            new OA\MediaType(mediaType: 'application/json', schema: new OA\Schema(type: 'string', format: 'binary')),
+            new OA\MediaType(mediaType: 'application/octet-stream', schema: new OA\Schema(type: 'string', format: 'binary')),
+        ]
     )]
     #[OA\Response(
         response: 200,
@@ -366,8 +347,8 @@ class S3Controller extends AbstractController
                 new OA\Property(
                     property: 'objectKey',
                     type: 'string',
-                    example: 'experiments/2024/01/15/550e8400-e29b-41d4-a716-446655440000/a1b2c3d4/ble_data.tsv',
-                    description: 'S3 object key where the file was stored'
+                    example: 'datasets/monad-app-sessions/0198f2c1-1f3f-7c3a-9a1d-2f2b0a5f2f11/550e8400-e29b-41d4-a716-446655440000/ble_data.tsv',
+                    description: 'Object key: datasets/monad-app-sessions/{participantId}/{sessionId}/{filename}'
                 ),
                 new OA\Property(
                     property: 'url',
@@ -386,7 +367,7 @@ class S3Controller extends AbstractController
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'code', type: 'string', example: 'STORAGE_301'),
-                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (50 MB)')
+                new OA\Property(property: 'message', type: 'string', example: 'File size exceeds maximum allowed (500 MB)')
             ]
         )
     )]
@@ -578,6 +559,13 @@ class S3Controller extends AbstractController
             ]
         )
     )]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
+    #[OA\Parameter(ref: '#/components/parameters/XSessionId')]
+    #[OA\Parameter(ref: '#/components/parameters/XParticipantId')]
+    #[OA\Parameter(ref: '#/components/parameters/XTotalBytes')]
+    #[OA\Parameter(ref: '#/components/parameters/XArtefactContentType')]
+    #[OA\Response(response: 400, description: 'A header is missing, X-Total-Bytes is missing or above 500 MB, or the content type is not allowed', content: new OA\JsonContent(ref: '#/components/schemas/ApiError'))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function sessionUploadBegin(Request $request): JsonResponse
     {
         [$filename, $sessionId, $participantId] = $this->sessionArtefactIdentity($request);
@@ -630,6 +618,19 @@ class S3Controller extends AbstractController
             ]
         )
     )]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
+    #[OA\Parameter(ref: '#/components/parameters/XSessionId')]
+    #[OA\Parameter(ref: '#/components/parameters/XParticipantId')]
+    #[OA\Parameter(ref: '#/components/parameters/XUploadId')]
+    #[OA\Parameter(name: 'X-Part-Number', in: 'header', required: true, description: '1-based part number', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 10000))]
+    #[OA\Parameter(name: 'X-Last-Part', in: 'header', required: false, description: '"true" on the final part, which may be smaller than 5 MiB', schema: new OA\Schema(type: 'string', enum: ['true', 'false']))]
+    #[OA\RequestBody(
+        required: true,
+        description: 'Raw part bytes',
+        content: new OA\MediaType(mediaType: 'application/octet-stream', schema: new OA\Schema(type: 'string', format: 'binary'))
+    )]
+    #[OA\Response(response: 400, description: 'A header is missing, the part number is outside 1 to 10000, or the part is above 500 MB or below 5 MiB without X-Last-Part', content: new OA\JsonContent(ref: '#/components/schemas/ApiError'))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function sessionUploadPart(Request $request): JsonResponse
     {
         [$filename, $sessionId, $participantId] = $this->sessionArtefactIdentity($request);
@@ -710,6 +711,30 @@ class S3Controller extends AbstractController
             ]
         )
     )]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
+    #[OA\Parameter(ref: '#/components/parameters/XSessionId')]
+    #[OA\Parameter(ref: '#/components/parameters/XParticipantId')]
+    #[OA\Parameter(name: 'X-Total-Bytes', in: 'header', required: false, description: 'Size of the whole artefact, recorded in the session register and telemetry', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(ref: '#/components/parameters/XArtefactContentType')]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['uploadId', 'parts'],
+            properties: [
+                new OA\Property(property: 'uploadId', type: 'string'),
+                new OA\Property(property: 'parts', type: 'array', items: new OA\Items(
+                    required: ['partNumber', 'etag'],
+                    properties: [
+                        new OA\Property(property: 'partNumber', type: 'integer', minimum: 1),
+                        new OA\Property(property: 'etag', type: 'string'),
+                    ],
+                    type: 'object'
+                )),
+            ]
+        )
+    )]
+    #[OA\Response(response: 400, description: 'A header is missing, the body is not JSON, uploadId is missing or the part list is empty', content: new OA\JsonContent(ref: '#/components/schemas/ApiError'))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function sessionUploadComplete(Request $request): JsonResponse
     {
         [$filename, $sessionId, $participantId] = $this->sessionArtefactIdentity($request);
@@ -810,7 +835,16 @@ class S3Controller extends AbstractController
         security: [['Bearer' => []]],
         tags: ['Storage']
     )]
-    #[OA\Response(response: 200, description: 'Upload discarded')]
+    #[OA\Parameter(ref: '#/components/parameters/XFilename')]
+    #[OA\Parameter(ref: '#/components/parameters/XSessionId')]
+    #[OA\Parameter(ref: '#/components/parameters/XParticipantId')]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(required: ['uploadId'], properties: [new OA\Property(property: 'uploadId', type: 'string')])
+    )]
+    #[OA\Response(response: 200, description: 'Upload discarded', content: new OA\JsonContent(properties: [new OA\Property(property: 'success', type: 'boolean', example: true)]))]
+    #[OA\Response(response: 400, description: 'A header or uploadId is missing', content: new OA\JsonContent(ref: '#/components/schemas/ApiError'))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function sessionUploadAbort(Request $request): JsonResponse
     {
         [$filename, $sessionId, $participantId] = $this->sessionArtefactIdentity($request);

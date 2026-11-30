@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Dto\Lab\ArmingMatrixResponseDto;
 use App\Quest\ArmingMatrixBuilder;
+use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
@@ -34,6 +35,36 @@ class ArmingMatrixController extends AbstractController
     }
 
     #[Route('/api/lab/arming-matrix', name: 'api_lab_arming_matrix', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/lab/arming-matrix',
+        summary: 'Quests by fleet node: where each quest is armed and why not (IP-129)',
+        description: 'Unauthenticated read behind the public ops view. Every quest, every node, with the unfiltered availability assessment. Carries no steps, so no expected scan value. Cached for 30 s.',
+        tags: ['Lab']
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'The matrix',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'quests', type: 'array', items: new OA\Items(properties: [
+                    new OA\Property(property: 'id', type: 'string', format: 'uuid'),
+                    new OA\Property(property: 'name', type: 'string'),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'points', type: 'number'),
+                    new OA\Property(property: 'estimated_duration', type: 'integer', nullable: true, description: 'Minutes'),
+                    new OA\Property(property: 'available_from', type: 'string', format: 'date-time', nullable: true),
+                    new OA\Property(property: 'available_to', type: 'string', format: 'date-time', nullable: true, description: 'null is open-ended'),
+                    new OA\Property(property: 'recurrence', ref: '#/components/schemas/Recurrence'),
+                    new OA\Property(property: 'required_capabilities', type: 'array', items: new OA\Items(type: 'string')),
+                    new OA\Property(property: 'devices', type: 'array', items: new OA\Items(properties: [
+                        new OA\Property(property: 'slug', type: 'string'),
+                        new OA\Property(property: 'armed', type: 'boolean'),
+                        new OA\Property(property: 'availability', ref: '#/components/schemas/Availability'),
+                    ], type: 'object')),
+                ], type: 'object')),
+            ]
+        )
+    )]
     public function matrix(): JsonResponse
     {
         $rows = $this->matrix->build()['rows'];

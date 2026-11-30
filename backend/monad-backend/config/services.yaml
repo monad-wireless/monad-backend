@@ -45,7 +45,6 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
-            - '../src/OpenApi/ErrorResponseSchemas.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -70,33 +69,11 @@ services:
         arguments:
             $configPath: '%kernel.project_dir%/config/lab/lab.json'
 
-    # OpenAPI decorators, chained explicitly (IP-157). They used to decorate
-    # `api_platform.openapi.factory`; API Platform is gone, so the chain now starts at an empty
-    # document and ends in a Nelmio describer. Explicit arguments because three services
-    # implement OpenApiFactoryInterface and autowiring could not pick one.
-    App\OpenApi\AuthDecorator:
-        arguments: ['@App\OpenApi\EmptyOpenApiFactory']
-
-    App\OpenApi\QuestDecorator:
-        arguments: ['@App\OpenApi\AuthDecorator']
-
-    App\OpenApi\StorageDecorator:
-        arguments: ['@App\OpenApi\QuestDecorator']
-
-    # What /api/doc renders from the chain above. Priority -100 is the one Nelmio gave its own
-    # ApiPlatformDescriber, so the merge order against the attribute (-200) and route (-400)
-    # describers is unchanged. `@serializer` rather than the bare object normalizer: nested
-    # models are only normalized through a normalizer that has the serializer injected.
-    #
-    # Known and pre-existing: swagger-php logs "Multiple definitions for @OA\Post()->requestBody"
-    # (54 PHP warnings per render) because POST /api/admin/quests is described twice, by
-    # #[OA\...] attributes on AdminController::createQuest() and by QuestDecorator. Moving this
-    # describer to -300 did not change the count (measured 2026-09-16); the merge itself logs.
-    # The fix is to describe that operation once, which is not this change's scope.
-    App\OpenApi\DecoratorDescriber:
-        arguments: ['@App\OpenApi\StorageDecorator', '@serializer']
-        tags:
-            - { name: 'nelmio_api_doc.describer', priority: -100 }
+    # /api/doc is described once, by #[OA\...] attributes on the controllers. The API Platform
+    # decorators (AuthDecorator, QuestDecorator, StorageDecorator) that described 12 of the same
+    # routes a second time were removed on 2026-11-30: every duplicated POST body logged
+    # "Multiple definitions for @OA\Post()->requestBody" and failed nelmio:apidoc:dump in debug.
+    # Shared schemas, header parameters and security schemes live in nelmio_api_doc.yaml.
 
     # IP-128 — "is this node capturing?" as a quest-arming input. Fails open: an
     # unreachable metrics store must not take the participant path down. Empty

@@ -9,6 +9,7 @@ use App\Quest\Live\LiveEvent;
 use App\Quest\Live\LiveRunException;
 use App\Quest\Live\LiveRunService;
 use App\Quest\Live\Signal\SightingStore;
+use OpenApi\Attributes as OA;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -28,6 +29,63 @@ final class LiveQuestController extends AbstractController
      * `subject` is the service UUID the phone advertises, which is how the nodes know it.
      */
     #[Route('/api/quest/live/{completion}', name: 'api_quest_live_sync', requirements: ['completion' => '[0-9a-fA-F-]{36}'], methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/quest/live/{completion}',
+        summary: 'One sync of a live quest step (monad-live/v1)',
+        description: 'The phone posts the events since its last sync and receives the screen to draw. The server holds the state. A resent event id is handled once and acknowledged again. Body limit 256 KiB.',
+        security: [['Bearer' => []]],
+        tags: ['Quests']
+    )]
+    #[OA\Parameter(name: 'completion', in: 'path', required: true, description: 'The step completion id of the live step', schema: new OA\Schema(type: 'string', format: 'uuid'))]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'events', type: 'array', maxItems: LiveRunService::MAX_EVENTS, items: new OA\Items(
+                    required: ['id', 'kind'],
+                    properties: [
+                        new OA\Property(property: 'id', type: 'string', pattern: '^[A-Za-z0-9-]{1,64}$', description: 'Client event id, the idempotency key'),
+                        new OA\Property(property: 'kind', type: 'string', pattern: '^[a-z_]{1,48}$', example: 'scan'),
+                        new OA\Property(property: 'data', type: 'object', description: 'Engine-specific payload'),
+                        new OA\Property(property: 'wall_ms', type: 'integer', description: 'Unix milliseconds on the phone'),
+                        new OA\Property(property: 'mono_ns', type: 'integer', description: 'Monotonic clock of the phone'),
+                    ],
+                    type: 'object'
+                )),
+                new OA\Property(property: 'subject', type: 'string', format: 'uuid', description: 'The BLE service UUID the phone advertises, which is how the fleet nodes recognise it'),
+                new OA\Property(property: 'broadcasting', type: 'boolean', description: 'Whether the phone is advertising now'),
+            ]
+        )
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'The screen to draw',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'protocol', type: 'string', example: 'monad-live/v1'),
+                new OA\Property(property: 'run_id', type: 'string', format: 'uuid'),
+                new OA\Property(property: 'engine', type: 'string', example: 'radio_hunt'),
+                new OA\Property(property: 'phase', type: 'string'),
+                new OA\Property(property: 'view', type: 'object', properties: [
+                    new OA\Property(property: 'title', type: 'string'),
+                    new OA\Property(property: 'widgets', type: 'array', description: 'Each widget has a type: text, meter, stats, scan, number, choice, hold, button or progress', items: new OA\Items(
+                        properties: [new OA\Property(property: 'type', type: 'string', enum: ['text', 'meter', 'stats', 'scan', 'number', 'choice', 'hold', 'button', 'progress'])],
+                        type: 'object'
+                    )),
+                ]),
+                new OA\Property(property: 'poll_ms', type: 'integer', description: 'When to sync next if nothing happens'),
+                new OA\Property(property: 'done', type: 'boolean'),
+                new OA\Property(property: 'result', type: 'object', nullable: true, description: 'The engine result, present when done'),
+                new OA\Property(property: 'acked', type: 'array', items: new OA\Items(type: 'string'), description: 'Event ids handled by this sync'),
+                new OA\Property(property: 'server_time_ms', type: 'integer'),
+            ]
+        )
+    )]
+    #[OA\Response(response: 400, description: 'Malformed body, event or subject, or more than 100 events', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
+    #[OA\Response(response: 404, description: 'No such step for this user, or the step is not a live step', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 409, description: 'The run is no longer in progress', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 422, description: 'The server has no engine for this step', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
     public function sync(string $completion, Request $request, LiveRunService $live): JsonResponse
     {
         $user = $this->getUser();
@@ -75,6 +133,37 @@ final class LiveQuestController extends AbstractController
      * the endpoint off rather than open.
      */
     #[Route('/api/lab/live/sightings', name: 'api_lab_live_sightings', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/lab/live/sightings',
+        summary: 'BLE sightings from one fleet node, for live quests',
+        description: 'Posted by the ble-live reader on a node. Only a service UUID that an active live run named as its own is stored. An empty MONAD_LIVE_INGEST_TOKEN on the server turns the route off (503), never open. Body limit 256 KiB.',
+        security: [['LiveIngestToken' => []]],
+        tags: ['Lab']
+    )]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['node', 'rows'],
+            properties: [
+                new OA\Property(property: 'node', type: 'string', pattern: '^[a-z0-9-]{1,32}$', example: 'monad03'),
+                new OA\Property(
+                    property: 'rows',
+                    type: 'array',
+                    maxItems: self::MAX_ROWS,
+                    description: 'Each row is [service UUID, unix milliseconds, RSSI in dBm from -127 to 20]',
+                    items: new OA\Items(type: 'array', minItems: 3, maxItems: 3, items: new OA\Items(oneOf: [
+                        new OA\Schema(type: 'string', format: 'uuid'),
+                        new OA\Schema(type: 'integer'),
+                    ])),
+                    example: [['6f2c0a5e-1b7d-4e43-9f1a-2d4c8b9e0a11', 1764500000000, -71]]
+                ),
+            ]
+        )
+    )]
+    #[OA\Response(response: 200, description: 'Rows kept', content: new OA\JsonContent(properties: [new OA\Property(property: 'kept', type: 'integer')]))]
+    #[OA\Response(response: 400, description: 'Malformed body or row', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 403, description: 'Wrong or missing X-Monad-Live-Token', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
+    #[OA\Response(response: 503, description: 'Live ingest is off on this server', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
     public function sightings(
         Request $request,
         SightingStore $sightings,

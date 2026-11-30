@@ -174,7 +174,7 @@ class QuestController extends AbstractController
         path: '/api/quest/{id}',
         summary: 'Get quest detail',
         description: 'Returns full quest details including all steps. Does not require authentication.',
-        tags: ['Quest']
+        tags: ['Quests']
     )]
     #[OA\Parameter(
         name: 'id',
@@ -271,7 +271,7 @@ class QuestController extends AbstractController
         summary: 'Start a quest',
         description: 'Creates a quest enrollment for the authenticated user and initializes all quest step completions. The optional body carries the handset descriptor (IP-149): what phone is walking this run, frozen on the enrollment as measurement provenance. An empty body is an app build that predates the descriptor and stays valid.',
         security: [['Bearer' => []]],
-        tags: ['Quest']
+        tags: ['Quests']
     )]
     #[OA\RequestBody(
         required: false,
@@ -338,7 +338,7 @@ class QuestController extends AbstractController
                     ],
                     type: 'object'
                 ),
-                new OA\Property(property: 'data_path', type: 'string', example: 's3://monad-bucket/experiments/2025/11/11/60000a54-e220-4b17-95c3-ebdfa164caf9/70000b64-f330-5c27-a6d4-fceegb275db0/'),
+                new OA\Property(property: 'data_path', type: 'string', example: 's3://monad-bucket/experiments/2026/11/30/0198f2c1-1f3f-7c3a-9a1d-2f2b0a5f2f11/60000a54-e220-4b17-95c3-ebdfa164caf9/70000b64-f330-5c27-a6d4-fceeab275db0/', description: 'Legacy label written at start: experiments/YYYY/MM/DD/{user}/{quest}/{enrollment}/. Recordings are stored under datasets/monad-app-sessions/, not here.'),
                 new OA\Property(property: 'started_at', type: 'string', format: 'date-time', example: '2025-11-11T15:28:44Z')
             ]
         )
@@ -602,7 +602,7 @@ class QuestController extends AbstractController
         summary: 'Complete a quest',
         description: 'Receives bulk data from device after quest completion and updates enrollment and step completions',
         security: [['Bearer' => []]],
-        tags: ['Quest']
+        tags: ['Quests']
     )]
     #[OA\Parameter(
         name: 'quest_id',

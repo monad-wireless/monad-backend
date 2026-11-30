@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Dto\Lab\MarkerIndexResponseDto;
 use App\Service\MarkerService;
+use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,6 +40,31 @@ class MarkerController extends AbstractController
      * arriving together scans different cards in the same minute.
      */
     #[Route('/api/lab/marker-index', name: 'api_lab_marker_index', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/lab/marker-index',
+        summary: 'Every live marker and the quests that ask for it (IP-129)',
+        description: 'Unauthenticated read behind the /m/<code> landing page. A projection: never a step config and never a placement. Cached for 30 s.',
+        tags: ['Lab']
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'The marker index',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'markers', type: 'array', items: new OA\Items(properties: [
+                    new OA\Property(property: 'value', type: 'string', description: 'The scanned string a scan_qr step matches'),
+                    new OA\Property(property: 'label', type: 'string'),
+                    new OA\Property(property: 'quests', type: 'array', items: new OA\Items(properties: [
+                        new OA\Property(property: 'id', type: 'string', format: 'uuid'),
+                        new OA\Property(property: 'name', type: 'string'),
+                        new OA\Property(property: 'description', type: 'string', nullable: true),
+                        new OA\Property(property: 'points', type: 'number'),
+                        new OA\Property(property: 'estimated_duration', type: 'integer', nullable: true, description: 'Minutes'),
+                    ], type: 'object')),
+                ], type: 'object')),
+            ]
+        )
+    )]
     public function index(): JsonResponse
     {
         $response = $this->json((new MarkerIndexResponseDto($this->markers->markers()))->toArray());
@@ -50,6 +76,16 @@ class MarkerController extends AbstractController
     }
 
     #[Route('/api/lab/markers/{value}.svg', name: 'api_lab_marker_svg', methods: ['GET'], requirements: ['value' => '.+'])]
+    #[OA\Get(
+        path: '/api/lab/markers/{value}.svg',
+        summary: 'Render a marker QR code as SVG',
+        description: 'The image encodes exactly {value}, the string a scan_qr step compares. Authenticated, because a marker image advances a step. Immutable: a different payload is a different URL.',
+        security: [['Bearer' => []]],
+        tags: ['Lab']
+    )]
+    #[OA\Parameter(name: 'value', in: 'path', required: true, description: 'Marker payload, URL-encoded', schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'The marker', content: new OA\MediaType(mediaType: 'image/svg+xml', schema: new OA\Schema(type: 'string')))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function svg(string $value): Response
     {
         return new Response($this->markers->svg($value), Response::HTTP_OK, [
@@ -61,6 +97,16 @@ class MarkerController extends AbstractController
     }
 
     #[Route('/api/lab/markers/{value}.png', name: 'api_lab_marker_png', methods: ['GET'], requirements: ['value' => '.+'])]
+    #[OA\Get(
+        path: '/api/lab/markers/{value}.png',
+        summary: 'Render a marker QR code as PNG',
+        description: 'Same marker as the .svg route, rasterised.',
+        security: [['Bearer' => []]],
+        tags: ['Lab']
+    )]
+    #[OA\Parameter(name: 'value', in: 'path', required: true, description: 'Marker payload, URL-encoded', schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'The marker', content: new OA\MediaType(mediaType: 'image/png', schema: new OA\Schema(type: 'string', format: 'binary')))]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function png(string $value): Response
     {
         return new Response($this->markers->png($value), Response::HTTP_OK, [

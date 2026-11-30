@@ -8,6 +8,7 @@ use App\Quest\QuestArmingService;
 use App\Repository\DeviceRepository;
 use App\Repository\QuestEnrollmentRepository;
 use App\Repository\QuestRepository;
+use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,6 +38,48 @@ class DeviceController extends AbstractController
     }
 
     #[Route('/api/device/{slug}', name: 'api_device_detail', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/device/{slug}',
+        summary: 'Public description of one fleet node and the quests it offers (IP-128)',
+        description: 'Unauthenticated, read by the /d/<slug> page and by the app after a label scan. Availability is computed without a user, so it never reflects one participant. Quests outside their window, not armed here, or at an inactive node are left out. Cached for 30 s.',
+        tags: ['Lab']
+    )]
+    #[OA\Parameter(name: 'slug', in: 'path', required: true, description: 'Node slug from the label', schema: new OA\Schema(type: 'string', pattern: '^[a-z0-9-]{1,32}$'))]
+    #[OA\Response(
+        response: 200,
+        description: 'The node, its quests, the fleet size and a floored participant count',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'device', type: 'object', properties: [
+                    new OA\Property(property: 'slug', type: 'string'),
+                    new OA\Property(property: 'label', type: 'string', nullable: true),
+                    new OA\Property(property: 'location', type: 'string', nullable: true),
+                    new OA\Property(property: 'site_ref', type: 'string', nullable: true),
+                    new OA\Property(property: 'public_blurb', type: 'string', nullable: true),
+                    new OA\Property(property: 'is_active', type: 'boolean'),
+                    new OA\Property(property: 'commissioned_at', type: 'string', format: 'date-time', nullable: true),
+                ]),
+                new OA\Property(property: 'quests', type: 'array', items: new OA\Items(properties: [
+                    new OA\Property(property: 'id', type: 'string', format: 'uuid'),
+                    new OA\Property(property: 'name', type: 'string'),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'points', type: 'number'),
+                    new OA\Property(property: 'estimated_duration', type: 'integer', nullable: true, description: 'Minutes'),
+                    new OA\Property(property: 'required_capabilities', type: 'array', items: new OA\Items(type: 'string')),
+                    new OA\Property(property: 'recurrence', ref: '#/components/schemas/Recurrence'),
+                    new OA\Property(property: 'availability', ref: '#/components/schemas/Availability'),
+                ], type: 'object')),
+                new OA\Property(property: 'fleet', type: 'object', properties: [
+                    new OA\Property(property: 'active_devices', type: 'integer'),
+                ]),
+                new OA\Property(property: 'community', type: 'object', properties: [
+                    new OA\Property(property: 'participants_here', type: 'integer', nullable: true, description: 'Distinct participants who completed a quest here. null below the floor: suppressed, not rounded.'),
+                    new OA\Property(property: 'floor', type: 'integer', example: 5),
+                ]),
+            ]
+        )
+    )]
+    #[OA\Response(response: 404, description: 'Unknown device or malformed slug', content: new OA\JsonContent(ref: '#/components/schemas/SimpleError'))]
     public function detail(string $slug): JsonResponse
     {
         // Validate the shape before touching the database: a scan of a damaged or

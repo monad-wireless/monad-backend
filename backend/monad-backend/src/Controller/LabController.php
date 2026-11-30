@@ -26,13 +26,30 @@ class LabController extends AbstractController
     #[Route('/api/lab/config', name: 'api_lab_config', methods: ['GET'])]
     #[OA\Get(
         path: '/api/lab/config',
-        summary: 'Lab bundle: collector, access points, beacon plan, traffic profiles',
-        description: 'Everything the mobile instrument needs to play the illuminator and witness roles. Authenticated: the bundle carries access-point credentials. The app caches the last good bundle, because a phone joined to an experiment AP normally has no route to the internet.',
+        summary: 'Lab bundle: site, beacon plan, advertise namespace, clock policy, telemetry sink',
+        description: 'Operator-authored configuration the mobile instrument reads before a run. In production Ansible renders it. Authenticated because the telemetry block carries the handset telemetry credential. access_points, collector.host and traffic_profiles are empty since the fleet stopped running an access point. The app caches the last good bundle.',
         security: [['Bearer' => []]],
         tags: ['Lab']
     )]
-    #[OA\Response(response: 200, description: 'Lab bundle')]
-    #[OA\Response(response: 401, description: 'Unauthorized')]
+    #[OA\Response(
+        response: 200,
+        description: 'The lab bundle (config/lab/lab.example.json shows every field)',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'version', type: 'integer'),
+                new OA\Property(property: 'site', type: 'string'),
+                new OA\Property(property: 'floor', type: 'string'),
+                new OA\Property(property: 'collector', type: 'object'),
+                new OA\Property(property: 'access_points', type: 'array', items: new OA\Items(type: 'object')),
+                new OA\Property(property: 'beacons', type: 'object'),
+                new OA\Property(property: 'advertise', type: 'object', description: 'Namespace of the identity frame a ble_advertise step broadcasts'),
+                new OA\Property(property: 'traffic_profiles', type: 'array', items: new OA\Items(type: 'object')),
+                new OA\Property(property: 'clock_sync', type: 'object'),
+                new OA\Property(property: 'telemetry', type: 'object', description: 'OTLP endpoint and basic-auth credential for handset instrument health'),
+            ]
+        )
+    )]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function config(): JsonResponse
     {
         return $this->json($this->labConfig->bundle(), Response::HTTP_OK);
@@ -46,7 +63,19 @@ class LabController extends AbstractController
         security: [['Bearer' => []]],
         tags: ['Lab']
     )]
-    #[OA\Response(response: 200, description: 'Server timestamps')]
+    #[OA\Response(
+        response: 200,
+        description: 'Server timestamps',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 't2_ns', type: 'integer', format: 'int64', description: 'Server receive instant, ns since the Unix epoch'),
+                new OA\Property(property: 't3_ns', type: 'integer', format: 'int64', description: 'Server send instant, ns since the Unix epoch'),
+                new OA\Property(property: 'source', type: 'string', example: 'php/microtime'),
+                new OA\Property(property: 'note', type: 'string'),
+            ]
+        )
+    )]
+    #[OA\Response(response: 401, description: 'Missing or invalid token')]
     public function time(): JsonResponse
     {
         $receive = (int) (microtime(true) * 1_000_000_000);
