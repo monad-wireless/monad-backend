@@ -2,18 +2,159 @@ nelmio_api_doc:
     documentation:
         info:
             title: Monad API
-            description: Authentication and user management API for Monad application
+            description: >-
+                API for the MonadCount app, part of a Wi-Fi sensing study at FIIT STU Bratislava:
+                accounts, quests and live steps, recording uploads and evidence seals, the
+                ground-truth people count and the lab bundle. Project site: https://monad.dubec.dev.
+                Source: https://github.com/monad-wireless/monad-backend.
             version: 1.0.0
         servers:
+            # Swagger UI selects the first entry, so production comes first.
+            - url: https://api.monad.dubec.dev
+              description: Production
             - url: http://localhost:8000
-              description: Local development server
+              description: Local development (docker compose, SYMFONY_PORT=8000)
         components:
             securitySchemes:
                 Bearer:
                     type: http
                     scheme: bearer
                     bearerFormat: JWT
-                    description: JWT token obtained from /api/login_check endpoint
+                    description: JWT token obtained from POST /api/auth/login
+                LiveIngestToken:
+                    type: apiKey
+                    in: header
+                    name: X-Monad-Live-Token
+                    description: >-
+                        Shared secret of the fleet nodes (MONAD_LIVE_INGEST_TOKEN). A node has no
+                        account, so this is not a JWT.
+            # Two error shapes exist, and each route documents the one it emits.
+            # ApiError comes from ApiExceptionListener (every App\Exception\ApiException);
+            # SimpleError is written inline by the newer controllers.
+            schemas:
+                ApiError:
+                    type: object
+                    required: [code, message]
+                    properties:
+                        code:
+                            type: string
+                            description: Error code constant from App\Exception\ErrorCode
+                            example: STORAGE_301
+                        message:
+                            type: string
+                            description: Human-readable message
+                SimpleError:
+                    type: object
+                    required: [error]
+                    properties:
+                        error:
+                            type: string
+                            description: Human-readable message
+                Health:
+                    type: object
+                    properties:
+                        status: { type: string, enum: [healthy, degraded] }
+                        database: { type: boolean }
+                        timestamp: { type: string, format: date-time }
+                # App\Quest\QuestAvailability. A closed reason vocabulary: the app and the public
+                # pages branch on it.
+                Availability:
+                    type: object
+                    properties:
+                        available: { type: boolean }
+                        reason:
+                            type: string
+                            nullable: true
+                            enum: [cooldown, in_progress, window_closed, not_armed, device_inactive, node_idle, capability_missing]
+                        retry_at:
+                            type: string
+                            format: date-time
+                            nullable: true
+                            description: When a cooldown ends
+                # App\Entity\LabEvidenceManifest::toReceipt()
+                SealReceipt:
+                    type: object
+                    properties:
+                        recording_session_id: { type: string }
+                        manifest_sha256: { type: string }
+                        state: { type: string, enum: [accepted, pending, invalid, conflict] }
+                        sweep_ids: { type: array, items: { type: string } }
+                        reasons: { type: array, items: { type: string } }
+                        artifacts:
+                            type: object
+                            description: Per listed artefact, from the last verification
+                            additionalProperties:
+                                type: object
+                                properties:
+                                    expected: { type: string }
+                                    observed: { type: string, nullable: true }
+                                    bytes: { type: integer, nullable: true }
+                                    verified: { type: boolean }
+                        received_at: { type: string, format: date-time }
+                        verified_at: { type: string, format: date-time, nullable: true }
+                # App\Lab\Evidence\SealOutcome::toArray()
+                SealOutcome:
+                    type: object
+                    properties:
+                        status: { type: string, enum: [pending, verified, invalid, conflict] }
+                        manifest_sha256: { type: string, nullable: true }
+                        missing_artifacts: { type: array, items: { type: string } }
+                        reasons: { type: array, items: { type: string } }
+                        receipt:
+                            nullable: true
+                            allOf: [{ $ref: '#/components/schemas/SealReceipt' }]
+                        accepted_manifest_sha256:
+                            type: string
+                            nullable: true
+                            description: Set on a conflict, the digest of the seal that stands
+                # App\Quest\RecurrencePolicy
+                Recurrence:
+                    type: object
+                    nullable: true
+                    properties:
+                        scope: { type: string, enum: [per_device, per_quest] }
+                        cooldown_seconds: { type: integer }
+            # Request headers shared by the session-upload routes. The object key is derived from
+            # them on the server and is never accepted from the client.
+            parameters:
+                XFilename:
+                    name: X-Filename
+                    in: header
+                    required: true
+                    description: Artefact filename, for example ble_data.tsv, mesh.ply or metadata.json
+                    schema: { type: string }
+                XSessionId:
+                    name: X-Session-Id
+                    in: header
+                    required: true
+                    description: Recording session id
+                    schema: { type: string, example: 550e8400-e29b-41d4-a716-446655440000 }
+                XParticipantId:
+                    name: X-Participant-Id
+                    in: header
+                    required: false
+                    description: >-
+                        Pseudonymous participant key. Defaults to the authenticated user id. Never
+                        an e-mail.
+                    schema: { type: string }
+                XUploadId:
+                    name: X-Upload-Id
+                    in: header
+                    required: true
+                    description: The uploadId returned by POST /api/storage/session-upload/begin
+                    schema: { type: string }
+                XTotalBytes:
+                    name: X-Total-Bytes
+                    in: header
+                    required: true
+                    description: Size of the whole artefact in bytes
+                    schema: { type: integer, minimum: 1 }
+                XArtefactContentType:
+                    name: X-Artefact-Content-Type
+                    in: header
+                    required: false
+                    description: MIME type of the whole artefact. Defaults to application/octet-stream.
+                    schema: { type: string }
     areas:
         path_patterns:
             - ^/api(?!/doc$)

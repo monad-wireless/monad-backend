@@ -6,9 +6,11 @@ use App\Dto\Quest\QuestCreateRequestDto;
 use App\Dto\Quest\QuestCreateStepDto;
 use App\Dto\Quest\QuestDetailResponseDto;
 use App\Entity\Quest;
+use App\Entity\QuestRevision;
 use App\Entity\QuestStep;
 use App\Entity\User;
 use App\Enum\QuestStepType;
+use App\Quest\QuestRevisionWriter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,7 +27,9 @@ class AdminController extends AbstractController
     #[OA\Post(
         path: '/api/admin/quests',
         summary: 'Create a new quest',
-        description: 'Creates a new quest with steps. Requires ROLE_SUPERADMIN.',
+        description: 'Creates a new quest with steps, published as revision 1. Requires ROLE_SUPERADMIN. '
+            . 'Quest names are unique: to change an existing quest, replace it in place with the '
+            . 'lab_quest_write MCP tool, which publishes a new revision.',
         security: [['Bearer' => []]],
         tags: ['Admin - Quests']
     )]
@@ -37,68 +41,72 @@ class AdminController extends AbstractController
                 new OA\Property(
                     property: 'name',
                     type: 'string',
-                    example: 'Campus Discovery Tour',
-                    description: 'Quest name (max 255 characters)'
+                    maxLength: 255,
+                    example: 'Treasure hunt',
+                    description: 'Quest name, unique across all quests'
                 ),
                 new OA\Property(
                     property: 'description',
                     type: 'string',
-                    example: 'Explore the main campus buildings and learn about university history',
+                    example: 'Find 10 marked spots in the library.',
                     description: 'Quest description'
                 ),
                 new OA\Property(
                     property: 'available_from',
                     type: 'string',
                     format: 'date-time',
-                    example: '2025-01-01T00:00:00Z',
-                    description: 'Quest becomes available from this date'
+                    example: '2026-01-01T00:00:00Z',
+                    description: 'Quest becomes available from this instant'
                 ),
                 new OA\Property(
                     property: 'available_to',
                     type: 'string',
                     format: 'date-time',
                     nullable: true,
-                    example: '2025-12-31T23:59:59Z',
-                    description: 'Quest expires at this date (optional)'
+                    example: '2026-12-31T23:59:59Z',
+                    description: 'Quest expires at this instant (optional)'
                 ),
                 new OA\Property(
                     property: 'points',
                     type: 'number',
                     format: 'float',
-                    example: 100.0,
-                    description: 'Points awarded for completing this quest'
+                    minimum: 0,
+                    example: 120.0,
+                    description: 'Points awarded for completing this quest. Defaults to 0 when omitted.'
                 ),
                 new OA\Property(
                     property: 'estimated_duration',
                     type: 'integer',
+                    minimum: 1,
                     nullable: true,
-                    example: 30,
+                    example: 15,
                     description: 'Estimated duration in minutes'
                 ),
                 new OA\Property(
                     property: 'featured_image',
                     type: 'string',
+                    maxLength: 512,
                     nullable: true,
-                    example: 'https://bucket.s3.amazonaws.com/public/quest-image.jpg',
-                    description: 'Featured image URL (max 512 characters)'
+                    description: 'Featured image URL (optional)'
                 ),
                 new OA\Property(
                     property: 'steps',
                     type: 'array',
+                    minItems: 1,
                     items: new OA\Items(
                         required: ['name', 'type', 'order', 'config'],
                         properties: [
-                            new OA\Property(property: 'name', type: 'string', example: 'Scan QR Code'),
+                            new OA\Property(property: 'name', type: 'string', maxLength: 255, example: 'Scan it, then hold still'),
                             new OA\Property(
                                 property: 'type',
                                 type: 'string',
-                                enum: ['start', 'wait', 'scan_qr', 'connect_to_ap', 'walk_to', 'find_ble_device', 'finish']
+                                enum: QuestCreateStepDto::VALID_STEP_TYPES
                             ),
-                            new OA\Property(property: 'order', type: 'integer', example: 0),
+                            new OA\Property(property: 'order', type: 'integer', minimum: 0, example: 0),
                             new OA\Property(
                                 property: 'config',
                                 type: 'object',
-                                description: 'Step-specific configuration (varies by type)'
+                                description: 'Step-specific configuration, validated against App\Quest\Schema'
                             )
                         ],
                         type: 'object'
@@ -133,11 +141,11 @@ class AdminController extends AbstractController
     )]
     #[OA\Response(
         response: 400,
-        description: 'Validation error',
+        description: 'Invalid JSON or validation error',
         content: new OA\JsonContent(
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'Validation failed'),
-                new OA\Property(property: 'details', type: 'object')
+                new OA\Property(property: 'details', type: 'object', nullable: true)
             ]
         )
     )]
@@ -152,17 +160,22 @@ class AdminController extends AbstractController
     )]
     #[OA\Response(
         response: 403,
-        description: 'Forbidden - requires ROLE_SUPERADMIN',
+        description: 'Forbidden - requires ROLE_SUPERADMIN'
+    )]
+    #[OA\Response(
+        response: 409,
+        description: 'A quest with this name exists',
         content: new OA\JsonContent(
             properties: [
-                new OA\Property(property: 'error', type: 'string', example: 'Access denied')
+                new OA\Property(property: 'error', type: 'string')
             ]
         )
     )]
     public function createQuest(
         Request $request,
         EntityManagerInterface $entityManager,
-        ValidatorInterface $validator
+        ValidatorInterface $validator,
+        QuestRevisionWriter $revisions,
     ): JsonResponse {
         $user = $this->getUser();
         if (!$user instanceof User) {
@@ -215,6 +228,14 @@ class AdminController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
+        // A quest name is unique and a quest is edited in place (2026-10-15). This route only
+        // creates, so a taken name is a conflict, never a second row the app would list.
+        if ($entityManager->getRepository(Quest::class)->findOneBy(['name' => $requestDto->name]) !== null) {
+            return $this->json([
+                'error' => sprintf('A quest named "%s" exists. Replace it in place with lab_quest_write; that publishes a new revision.', $requestDto->name),
+            ], Response::HTTP_CONFLICT);
+        }
+
         // Begin transaction
         $entityManager->beginTransaction();
         try {
@@ -235,25 +256,27 @@ class AdminController extends AbstractController
 
             $entityManager->persist($quest);
 
-            // Create quest steps
+            // Create quest steps, published as revision 1.
+            $steps = [];
             foreach ($requestDto->steps as $stepDto) {
                 $step = new QuestStep();
                 $step->setName($stepDto->name);
                 $step->setType(QuestStepType::from($stepDto->type));
                 $step->setOrder($stepDto->order);
                 $step->setConfig($stepDto->config);
-                $step->setQuest($quest);
-
-                $quest->addStep($step);
-                $entityManager->persist($step);
+                $steps[] = $step;
             }
+            $revisions->publish($quest, $steps, $user, QuestRevision::SOURCE_ADMIN);
 
             // Flush and commit
             $entityManager->flush();
             $entityManager->commit();
 
-            // Build response
-            $responseDto = QuestDetailResponseDto::fromEntity($quest);
+            // Build response. Step config is echoed back here on purpose: this is
+            // ^/api/admin (ROLE_SUPERADMIN, tailnet-only) and the author needs to
+            // see the config they just posted. The default is off because the
+            // public detail route shares this DTO.
+            $responseDto = QuestDetailResponseDto::fromEntity($quest, includeStepConfig: true);
 
             return $this->json([
                 'message' => 'Quest created successfully',
