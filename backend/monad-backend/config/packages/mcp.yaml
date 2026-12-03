@@ -29,10 +29,12 @@ mcp:
 
         Six facts about this deployment that change what is valid:
 
-        1. There is no access point. AP mode is impossible on the fleet's AX210 (the Intel LAR
-           firmware limit crashes the iax backport), so illumination is monitor-mode injection
-           on 2.4 GHz ch11 and there is nothing for a phone to associate to. A connect_to_ap
-           step blocks the run on an association that cannot happen — do not author one.
+        1. There is no access point. No fleet node is deployed as one: the capture driver keeps
+           LAR off, and in that state the AX210 firmware refuses a 5 GHz AP (an AX210 AP with
+           LAR on was shown possible on 2026-12-02, but not deployed). Illumination is
+           monitor-mode injection and there is nothing for a phone to associate to. A
+           connect_to_ap step blocks the run on an association that cannot happen — do not
+           author one.
         2. A scan_qr step is matched by string. The app compares the scanned text to the step's
            `expected_value` (case-insensitive) and nothing consults a table, so the marker a
            participant scans must carry exactly that string. Render it with lab_marker_svg.

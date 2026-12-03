@@ -43,9 +43,12 @@ failure this file exists to avoid.
 
 Two reasons, one per band, and they are different in kind:
 
-- **5 GHz — impossible.** Intel firmware blocks TX-master (beaconing) on 5 GHz via LAR on every
-  iwlmvm client card, and forcing it past the kernel crashes the firmware. There will never be a
-  5 GHz soft AP on this hardware.
+- **5 GHz — possible since 2026-12-02, not deployed.** With the capture driver's LAR bypass
+  (the fleet default) the AX210 firmware asserts on a 5 GHz AP start. With iax patch 0024 and
+  LAR on (`lar_disable=0`) it runs one, on the channels its country table opens (SK: ch149–165),
+  and a second node associated to it (monad-knowledge diary 2026-12-02). LAR on also blocks
+  monitor-mode injection on the closed channels, so no capture node runs that way, and this
+  block stays empty until an arm deploys an AP and the bundle names it.
 - **2.4 GHz — possible, and retired.** A `hostapd` soft AP (`monad-illum-24`, ch11, open) did run,
   and worked. It was switched off fleet-wide on **2026-08-11** (`illuminator_enabled: false`) after
   measuring **0.62 Hz delivered against monitor-mode injection's 24.79 Hz** — forty times worse. The

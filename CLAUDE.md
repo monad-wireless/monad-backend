@@ -231,8 +231,9 @@ development one.
 **Three blocks are deliberately empty, as of bundle version 3 (2026-08-22).** `access_points`,
 `collector.host` and `traffic_profiles` all described the 2.4 GHz `hostapd` soft AP that was switched
 off fleet-wide on 2026-08-11 (0.62 Hz delivered against monitor-mode injection's 24.79 Hz — forty
-times worse). On 5 GHz an AP is impossible outright: Intel LAR blocks beaconing on every iwlmvm
-client card. So today there is nothing for a phone to associate to, therefore no reachable collector
+times worse). On 5 GHz no node runs an AP: the capture driver keeps LAR off, and in that state the
+AX210 firmware refuses one (a LAR-on AX210 AP worked on 2026-12-02, but is not deployed; see
+`config/lab/README.md`). So today there is nothing for a phone to associate to, therefore no reachable collector
 and no commandable pace — the app gates the illuminator role off on exactly those fields, and
 **a `connect_to_ap` quest step would block a run on an association that cannot happen**.
 `beacons.zones` is empty for a different reason again: the anchors are not yet reflashed to iBeacon

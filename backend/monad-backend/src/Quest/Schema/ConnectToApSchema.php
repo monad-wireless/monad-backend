@@ -14,9 +14,10 @@ use App\Enum\QuestStepType;
  * read from the bundle at run time, the same rule `ble_advertise` follows for the advertise
  * namespace.
  *
- * Disabled in the palette: this fleet has no access point (AP mode is impossible on the AX210
- * under the Intel LAR firmware limit; illumination is monitor-mode injection), so a
- * connect_to_ap step blocks the run on an association that cannot happen.
+ * Disabled in the palette: this fleet has no access point (no node is deployed as one; the
+ * capture driver's LAR bypass keeps the AX210 from a 5 GHz AP, and illumination is
+ * monitor-mode injection), so a connect_to_ap step blocks the run on an association that
+ * cannot happen.
  */
 final class ConnectToApSchema extends AbstractStepSchema
 {

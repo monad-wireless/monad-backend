@@ -575,10 +575,10 @@ class ExperimentQuestFixtures extends Fixture implements DependentFixtureInterfa
      * empty-library baseline (2026-08-12, 4.87 M records, 5 observers, 12 h).
      *
      * WHY THIS QUEST NAMES NO AP. Every other quest in this file carries
-     * `ap_id => 'exp-ap-5g'` and a CONNECT_TO_AP step. That design is dead: 5 GHz AP
-     * mode is impossible on this hardware (Intel LAR firmware limit — it crashes the
-     * iax backport), and the fleet moved to monitor-mode broadcast injection on
-     * 2.4 GHz ch11. There is nothing for the phone to associate to, so a
+     * `ap_id => 'exp-ap-5g'` and a CONNECT_TO_AP step. That design is dead: under the
+     * capture driver's LAR bypass the AX210 firmware refuses a 5 GHz AP (2026-08-10;
+     * a LAR-on AP worked on 2026-12-02 but no node is deployed as one), and the fleet
+     * moved to monitor-mode broadcast injection. There is nothing for the phone to associate to, so a
      * CONNECT_TO_AP step here would block the run on an association that cannot
      * happen. The phone is a WITNESS and a LABELLER in this quest, not an
      * illuminator — the illumination is monad01 running `csid@illum-walk`.
