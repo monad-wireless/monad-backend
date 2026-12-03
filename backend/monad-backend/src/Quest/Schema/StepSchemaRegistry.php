@@ -34,6 +34,7 @@ final class StepSchemaRegistry
             new ProbeSchema(),
             new ObserveSchema(),
             new LiveSchema(),
+            new JoinLabNetworkSchema(),
             new FinishSchema(),
         ] as $schema) {
             $this->schemas[$schema->type()->value] = $schema;

@@ -339,4 +339,77 @@ class FleetMetricsReaderTest extends TestCase
 
         self::assertFalse($reader->history()['reachable']);
     }
+
+    // ---------------------------------------------------------------- week
+
+    /**
+     * A range server that answers on whatever window it is asked for: one
+     * sample per step from `start` to `end` for `monad02`, except at `$hole`.
+     */
+    private function weekReader(string $needle, ?int $hole = null): FleetMetricsReader
+    {
+        $client = new MockHttpClient(function (string $method, string $requestUrl) use ($needle, $hole): MockResponse {
+            $url = urldecode($requestUrl);
+            $result = [];
+            if (str_contains($url, $needle)) {
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+                $values = [];
+                for ($ts = (int) $q['start'], $i = 0; $ts <= (int) $q['end']; $ts += (int) $q['step'], ++$i) {
+                    if ($i !== $hole) {
+                        $values[] = [$ts, (string) (10 + $i)];
+                    }
+                }
+                $result[] = ['metric' => ['host' => 'monad02', 'instance' => '10.0.0.2:9100'], 'values' => $values];
+            }
+
+            return new MockResponse(
+                json_encode(['status' => 'success', 'data' => ['resultType' => 'matrix', 'result' => $result]]),
+                ['response_headers' => ['content-type' => 'application/json']]
+            );
+        });
+
+        return new FleetMetricsReader($client, $this->cache(), new NullLogger(), 'http://mimir:9009/prometheus');
+    }
+
+    public function testTheWeekIsSevenWindowsAtThisClockTimeNewestFirst(): void
+    {
+        $week = $this->weekReader('monad_csi:capture_rate_hz:current')->week();
+
+        self::assertTrue($week['reachable']);
+        self::assertCount(7, $week['days']);
+        self::assertSame(13, $week['points']);
+        self::assertSame(86400, $week['days'][0]['at'] - $week['days'][1]['at']);
+        self::assertSame($week['days'][0]['at'] - 1800, $week['days'][0]['from']);
+        self::assertCount(13, $week['days'][0]['nodes']['monad02']['capture_rate_hz']);
+    }
+
+    public function testAWeekGapIsNullAndEverySeriesIsPresent(): void
+    {
+        $week = $this->weekReader('csid_burst_inj_rssi_sd_db{quantile="0.75"}', 4)->week();
+        $node = $week['days'][2]['nodes']['monad02'];
+
+        self::assertSame(
+            ['burst_floor_p75_db', 'burst_rssi_sd_p75_db', 'capture_rate_hz', 'monitor_frames_per_s'],
+            array_keys($node)
+        );
+        // The floor query contains the burst selector too, so both carry the samples.
+        self::assertNull($node['burst_rssi_sd_p75_db'][4]);
+        self::assertSame(13.0, $node['burst_rssi_sd_p75_db'][3]);
+        self::assertSame(array_fill(0, 13, null), $node['capture_rate_hz']);
+        // Only `host` survives as a key; nothing else from the label set is published.
+        self::assertSame(['monad02'], array_keys($week['days'][2]['nodes']));
+    }
+
+    public function testAnUnreadableStoreIsNotSevenQuietDays(): void
+    {
+        $client = new MockHttpClient(fn (): MockResponse => new MockResponse('nope', ['http_code' => 503]));
+        $reader = new FleetMetricsReader($client, $this->cache(), new NullLogger(), 'http://mimir:9009/prometheus');
+        $week = $reader->week();
+
+        self::assertFalse($week['reachable']);
+        self::assertSame([], $week['days']);
+
+        $unconfigured = new FleetMetricsReader(new MockHttpClient(), $this->cache(), new NullLogger(), '');
+        self::assertFalse($unconfigured->week()['reachable']);
+    }
 }

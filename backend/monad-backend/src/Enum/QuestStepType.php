@@ -56,5 +56,13 @@ enum QuestStepType: string
      */
     case LIVE = 'live';
 
+    /**
+     * A voluntary step (2026-12-03): join a fleet access point and stream paced UDP to its
+     * collector while the later steps run. The player may skip it; nothing waits on it. An app
+     * build that predates it shows it as an instruction card, so it needs no capability gate.
+     * See {@see \App\Quest\Schema\JoinLabNetworkSchema}.
+     */
+    case JOIN_LAB_NETWORK = 'join_lab_network';
+
     case FINISH = 'finish';
 }

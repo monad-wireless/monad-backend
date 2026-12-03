@@ -141,4 +141,26 @@ class FleetController extends AbstractController
 
         return $response;
     }
+
+    /**
+     * One hour around this clock time on each of the last seven days, for the
+     * website's "past week" map layer. Same posture as history(): a closed
+     * allow-list, only the `host` label, nulls for gaps, `reachable: false`
+     * for an unreadable store.
+     */
+    #[Route('/api/lab/fleet/week', name: 'api_lab_fleet_week', methods: ['GET'])]
+    #[OA\Get(
+        path: '/api/lab/fleet/week',
+        summary: 'This clock time on each of the last seven days, per node',
+        description: 'Four allow-listed series per node — capture rate, monitor frames, burst RSSI-spread p75 and its 24-h quiet floor — on a 5-minute grid over ±30 minutes around now minus k days, k = 1..7. `days[k-1].from`, `step` and the index are the clock; a missing sample is `null`. `reachable: false` means the store could not be read. Not reachable from the public Internet; the site calls it over loopback.',
+        tags: ['Lab']
+    )]
+    #[OA\Response(response: 200, description: 'Seven windows, newest first')]
+    public function week(): JsonResponse
+    {
+        $response = $this->json($this->fleet->week(), Response::HTTP_OK);
+        $response->headers->set('Cache-Control', 'public, max-age=300');
+
+        return $response;
+    }
 }

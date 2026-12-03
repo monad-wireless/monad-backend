@@ -187,6 +187,39 @@ final class FleetMetricsReader
 
     private const HISTORY_CACHE_KEY = 'fleet_public_history';
 
+    /**
+     * The /map/ "past week" layer (2026-12-03): what each node did at this clock
+     * time on each of the last seven days.
+     *
+     * Four series, all already published instantaneously by NODE_QUERIES or
+     * CAPTURE_QUERIES, so this adds no new question about the fleet, only an old
+     * one asked at an earlier time. The floor is the same 24-h quantile the
+     * snapshot publishes, evaluated at the past minute, so a past zone is banded
+     * against the quiet level of ITS day and not of today.
+     *
+     * @var array<string, string>
+     */
+    private const WEEK_QUERIES = [
+        'capture_rate_hz' => 'monad_csi:capture_rate_hz:current',
+        'monitor_frames_per_s' => 'monad_nic:monitor_frames:rate5m',
+        'burst_rssi_sd_p75_db' => 'csid_burst_inj_rssi_sd_db{quantile="0.75"}',
+        'burst_floor_p75_db' => 'quantile_over_time(0.1, csid_burst_inj_rssi_sd_db{quantile="0.75"}[24h])',
+    ];
+
+    /** Days looked back, one window each. */
+    private const WEEK_DAYS = 7;
+
+    /** Half a window: thirty minutes either side of the past clock time. */
+    private const WEEK_HALF_WINDOW_SECONDS = 1800;
+
+    /** Five-minute steps, 13 points a window: enough for a short replay, cheap to read. */
+    private const WEEK_STEP_SECONDS = 300;
+
+    /** A window moves by one step every five minutes; caching longer would skip one. */
+    private const WEEK_CACHE_TTL_SECONDS = 300;
+
+    private const WEEK_CACHE_KEY = 'fleet_public_week';
+
     public function __construct(
         private readonly HttpClientInterface $http,
         private readonly CacheInterface $cache,
@@ -261,6 +294,117 @@ final class FleetMetricsReader
 
             return $this->unreachableHistory();
         }
+    }
+
+    /**
+     * One hour around this clock time on each of the last seven days.
+     *
+     * `days[k]` is k+1 days ago. Each day has its own `from`; `step` and the
+     * index finish the clock, as in history(). A step with no sample is `null`.
+     * An unreadable store is `reachable: false` with no days, never seven
+     * windows of nulls, because those would draw as seven quiet days.
+     *
+     * @return array{reachable: bool, read_at: int, step: int, points: int, half_window: int, series: list<string>, days: list<array{at: int, from: int, nodes: array<string, array<string, list<float|null>>>}>}
+     */
+    public function week(): array
+    {
+        if ('' === $this->metricsUrl) {
+            return $this->unreachableWeek();
+        }
+
+        try {
+            /** @var array{reachable: bool, read_at: int, step: int, points: int, half_window: int, series: list<string>, days: list<array{at: int, from: int, nodes: array<string, array<string, list<float|null>>>}>} $week */
+            $week = $this->cache->get(
+                self::WEEK_CACHE_KEY,
+                function (ItemInterface $item): array {
+                    $item->expiresAfter(self::WEEK_CACHE_TTL_SECONDS);
+
+                    return $this->fetchWeek();
+                }
+            );
+
+            return $week;
+        } catch (\Throwable $e) {
+            $this->logger->info('[fleet] week read failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->unreachableWeek();
+        }
+    }
+
+    /**
+     * @return array{reachable: bool, read_at: int, step: int, points: int, half_window: int, series: list<string>, days: list<array{at: int, from: int, nodes: array<string, array<string, list<float|null>>>}>}
+     */
+    private function fetchWeek(): array
+    {
+        $step = self::WEEK_STEP_SECONDS;
+        $half = self::WEEK_HALF_WINDOW_SECONDS;
+        $points = intdiv(2 * $half, $step) + 1;
+        // Snapped to the step grid, as in fetchHistory(), so one cache window
+        // asks Mimir the same question and its result cache can answer it.
+        $now = intdiv(time(), $step) * $step;
+
+        $days = [];
+        $okTotal = 0;
+        for ($k = 1; $k <= self::WEEK_DAYS; ++$k) {
+            $at = $now - $k * 86400;
+            $from = $at - $half;
+            $nodes = [];
+            $ok = 0;
+            foreach (self::WEEK_QUERIES as $key => $query) {
+                $series = $this->rangeSeries($query, $from, $at + $half, $step);
+                if (null === $series) {
+                    continue;
+                }
+                ++$ok;
+                foreach ($series as $host => $byTs) {
+                    $nodes[$host][$key] = $this->resample($byTs, $from, $step, $points);
+                }
+            }
+            if (0 === $ok && 1 === $k) {
+                // The first window read nothing at all: the store is down. Stop
+                // here instead of paying 27 more timeouts to learn the same fact.
+                return $this->unreachableWeek();
+            }
+            $okTotal += $ok;
+            foreach ($nodes as $host => $_series) {
+                foreach (array_keys(self::WEEK_QUERIES) as $key) {
+                    $nodes[$host][$key] ??= array_fill(0, $points, null);
+                }
+                ksort($nodes[$host]);
+            }
+            ksort($nodes);
+            $days[] = ['at' => $at, 'from' => $from, 'nodes' => $nodes];
+        }
+
+        if (0 === $okTotal) {
+            return $this->unreachableWeek();
+        }
+
+        return [
+            'reachable' => true,
+            'read_at' => time(),
+            'step' => $step,
+            'points' => $points,
+            'half_window' => $half,
+            'series' => array_keys(self::WEEK_QUERIES),
+            'days' => $days,
+        ];
+    }
+
+    /**
+     * @return array{reachable: bool, read_at: int, step: int, points: int, half_window: int, series: list<string>, days: list<array{at: int, from: int, nodes: array<string, array<string, list<float|null>>>}>}
+     */
+    private function unreachableWeek(): array
+    {
+        return [
+            'reachable' => false,
+            'read_at' => time(),
+            'step' => self::WEEK_STEP_SECONDS,
+            'points' => 0,
+            'half_window' => self::WEEK_HALF_WINDOW_SECONDS,
+            'series' => array_keys(self::WEEK_QUERIES),
+            'days' => [],
+        ];
     }
 
     /**

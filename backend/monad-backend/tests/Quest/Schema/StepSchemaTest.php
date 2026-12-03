@@ -90,8 +90,34 @@ class StepSchemaTest extends TestCase
             'probe' => ['dwell_seconds', 'targets'],
             'observe' => ['prompt', 'min_readings'],
             'live' => ['engine'],
+            'join_lab_network' => ['ssid', 'passphrase', 'collector_host'],
             'finish' => [],
         ], $required);
+    }
+
+    // ── join_lab_network ────────────────────────────────────────────────────────────────────
+
+    public function testJoinLabNetworkRules(): void
+    {
+        $valid = ['ssid' => 'monad-link', 'passphrase' => 'correct-horse', 'collector_host' => '10.149.0.1'];
+        self::assertSame([], $this->violations('join_lab_network', $valid));
+        self::assertSame([], $this->violations('join_lab_network', $valid + [
+            'collector_port' => 9998, 'rate_hz' => 50, 'payload_bytes' => 200, 'offline_leave_seconds' => 20,
+            'description' => 'Optional.',
+        ]));
+
+        self::assertCount(3, $this->violations('join_lab_network', []));
+        self::assertNotEmpty($this->violations('join_lab_network', ['passphrase' => 'short'] + $valid));
+        self::assertNotEmpty($this->violations('join_lab_network', ['passphrase' => str_repeat('x', 64)] + $valid));
+        self::assertNotEmpty($this->violations('join_lab_network', ['collector_host' => 'monad02.local'] + $valid));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['rate_hz' => 0]));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['rate_hz' => 201]));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['rate_hz' => '50']));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['payload_bytes' => 1401]));
+        self::assertSame([], $this->violations('join_lab_network', $valid + ['payload_bytes' => 0]));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['collector_port' => 70000]));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['offline_leave_seconds' => 1]));
+        self::assertNotEmpty($this->violations('join_lab_network', $valid + ['ap_id' => 'lab-ap']));
     }
 
     // ── start / finish ──────────────────────────────────────────────────────────────────────
