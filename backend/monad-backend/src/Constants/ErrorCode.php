@@ -27,6 +27,12 @@ class ErrorCode
     public const AUTH_ACCOUNT_DELETED = 'AUTH_008';
     public const AUTH_ACCOUNT_PENDING = 'AUTH_009';
     public const AUTH_CURRENT_PASSWORD_WRONG = 'AUTH_010';
+    /** 2026-12-09 — event passes and guest accounts (`/api/auth/guest*`). */
+    public const AUTH_PASS_UNKNOWN = 'AUTH_011';
+    public const AUTH_PASS_CLOSED = 'AUTH_012';
+    public const AUTH_PASS_FULL = 'AUTH_013';
+    public const AUTH_GUEST_ACCESS_ENDED = 'AUTH_014';
+    public const AUTH_TOO_MANY_ATTEMPTS = 'AUTH_015';
 
     // Validation Errors (100-199)
     public const VALIDATION_EMAIL_REQUIRED = 'VALIDATION_100';
@@ -46,6 +52,9 @@ class ErrorCode
     public const VALIDATION_PUSH_PLATFORM_INVALID = 'VALIDATION_112';
     public const VALIDATION_PREFERENCES_MALFORMED = 'VALIDATION_113';
     public const VALIDATION_AFTER_INVALID = 'VALIDATION_114';
+    /** 2026-12-09 — a guest must confirm age 16+ and name the consent text version it accepted. */
+    public const VALIDATION_AGE_NOT_CONFIRMED = 'VALIDATION_115';
+    public const VALIDATION_CONSENT_VERSION_INVALID = 'VALIDATION_116';
     public const VALIDATION_FAILED = 'VALIDATION_199';
 
     // Resource Errors (200-299)
@@ -92,6 +101,13 @@ class ErrorCode
             self::AUTH_ACCOUNT_DELETED => 'Account has been deleted',
             self::AUTH_ACCOUNT_PENDING => 'Account is waiting for approval',
             self::AUTH_CURRENT_PASSWORD_WRONG => 'Current password is incorrect',
+            self::AUTH_PASS_UNKNOWN => 'This event code is not valid',
+            self::AUTH_PASS_CLOSED => 'This event is not open now',
+            self::AUTH_PASS_FULL => 'This event has no free places left',
+            self::AUTH_GUEST_ACCESS_ENDED => 'The event this guest account belongs to has ended',
+            self::AUTH_TOO_MANY_ATTEMPTS => 'Too many attempts. Wait a minute and try again',
+            self::VALIDATION_AGE_NOT_CONFIRMED => 'You must confirm that you are 16 or older',
+            self::VALIDATION_CONSENT_VERSION_INVALID => 'The consent version is missing or invalid',
 
             self::VALIDATION_EMAIL_REQUIRED => 'Email address is required',
             self::VALIDATION_EMAIL_INVALID => 'Email address format is invalid',

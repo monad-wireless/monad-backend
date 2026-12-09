@@ -2,12 +2,21 @@
 # with one calm sentence and HTTP 429. Keyed on the client IP the trusted proxy forwarded
 # (framework.yaml trusted_proxies), so every phone behind the site's nginx is not one client.
 # No lock factory: symfony/lock is not installed and a single-container deployment needs none.
+#
+# 2026-12-09 — guest login by event QR (`/api/auth/guest*`, GuestAccessController). Generous on
+# purpose: an open day puts every visitor's phone behind one or two NAT addresses (eduroam, the
+# mobile carrier), and each visitor makes two calls (preview, join). 300 per sliding 10 minutes per
+# IP still stops a script from emptying a pass. The pass's own cap and window are the real bound.
 framework:
     rate_limiter:
         join:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+        guest_access:
+            policy: sliding_window
+            limit: 300
+            interval: '10 minutes'
 
 # The default storage is the app cache pool, which in the test env is the filesystem under
 # var/cache/test and would carry counts from one test run into the next. In memory, the counts
@@ -19,6 +28,11 @@ when@test:
                 policy: sliding_window
                 limit: 5
                 interval: '1 hour'
+                storage_service: 'Symfony\Component\RateLimiter\Storage\InMemoryStorage'
+            guest_access:
+                policy: sliding_window
+                limit: 300
+                interval: '10 minutes'
                 storage_service: 'Symfony\Component\RateLimiter\Storage\InMemoryStorage'
     services:
         Symfony\Component\RateLimiter\Storage\InMemoryStorage: ~

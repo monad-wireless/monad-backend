@@ -99,6 +99,10 @@ security:
         - { path: ^/api/doc, roles: PUBLIC_ACCESS }
         - { path: ^/api/auth/register, roles: PUBLIC_ACCESS }
         - { path: ^/api/auth/login, roles: PUBLIC_ACCESS }
+        # 2026-12-09 — guest login by event QR: the pass preview (GET /api/auth/guest/{code}) and
+        # the join (POST /api/auth/guest). Anchored, so no future /api/auth/guest/<x>/<y> route
+        # inherits a public hole. GuestAccessController rate-limits both per client IP.
+        - { path: ^/api/auth/guest(/[A-Za-z0-9-]+)?$, roles: PUBLIC_ACCESS }
         - { path: ^/api/quests$, roles: PUBLIC_ACCESS }
         - { path: ^/api/quest/[^/]+$, roles: PUBLIC_ACCESS }
         # IP-128 — the QR device landing. Anchored `$` is load-bearing: any future

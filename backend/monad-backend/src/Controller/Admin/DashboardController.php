@@ -479,7 +479,8 @@ class DashboardController extends AbstractDashboardController
     }
 
     /**
-     * SEVEN ENTRIES, BY JOB, NO SECTIONS (IP-157, revision 2026-09-17).
+     * SEVEN ENTRIES, BY JOB, NO SECTIONS (IP-157, revision 2026-09-17). EIGHT since 2026-12-09:
+     * Access Passes (guest login by event QR), added at the researcher's request.
      *
      * Twenty-two entries in four sections was the tour's second complaint, and the reason was
      * not the count: fifteen of them were a table of one entity each, which is a description of
@@ -499,6 +500,10 @@ class DashboardController extends AbstractDashboardController
     {
         yield MenuItem::linkToDashboard('Today');
         yield MenuItem::linkToRoute('People', '', 'admin_people');
+        // 2026-12-09, at the researcher's request: event passes are a job of their own (create a
+        // pass before an event, print its QR, revoke it), so they get an entry, not only a button
+        // on People. Guests stay on People → Guests.
+        yield MenuItem::linkToRoute('Access Passes', '', 'admin_access_pass_index');
         yield MenuItem::linkToRoute('Quests', '', 'admin_lab_quests');
         yield MenuItem::linkToRoute('Runs', '', 'admin_runs');
         yield MenuItem::linkToRoute('Notifications', '', 'admin_people_notifications');

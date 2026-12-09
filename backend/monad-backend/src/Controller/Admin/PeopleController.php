@@ -50,6 +50,7 @@ final class PeopleController extends AbstractController
         'awaiting' => 'Needs an account',
         'pending' => 'Waiting for approval',
         'active' => 'Participants',
+        'guest' => 'Guests',
         'operator' => 'Operators',
         'closed' => 'Closed',
     ];
@@ -93,6 +94,7 @@ final class PeopleController extends AbstractController
             'counts' => $counts,
             'total' => count($rows),
             'users_url' => $this->adminUrls->setController(UserCrudController::class)->setAction('index')->generateUrl(),
+            'passes_url' => $this->adminUrls->setController(AccessPassCrudController::class)->setAction('index')->generateUrl(),
         ]);
     }
 
@@ -262,6 +264,9 @@ final class PeopleController extends AbstractController
                     $u->isDeleted() || in_array($u->getStatus(), [UserStatus::INACTIVE, UserStatus::BANNED, UserStatus::DELETED], true) => 'closed',
                     $u->getStatus() === UserStatus::PENDING => 'pending',
                     $u->isSuperAdmin() => 'operator',
+                    // Event-pass guests (2026-12-09) get their own tab: an open day mints dozens
+                    // of anonymous rows that would bury the invited participants.
+                    $u->isGuest() => 'guest',
                     default => 'active',
                 },
                 'user' => $u,

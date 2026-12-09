@@ -9,6 +9,7 @@
 {% block content_title %}People{% endblock %}
 {% block page_actions %}
     <a class="ui-btn" href="{{ path('admin_people_onboarding_export') }}">Export signups CSV</a>
+    <a class="ui-btn" href="{{ passes_url }}">Access Passes</a>
     <a class="ui-btn" href="{{ users_url }}">Raw account register</a>
 {% endblock %}
 
@@ -55,7 +56,7 @@
                         {% if u.deleted %}{{ ui.state('anonymised', 'muted') }}
                         {% elseif row.stage == 'pending' %}{{ ui.state('waiting for approval', 'warn') }}
                         {% elseif row.stage == 'closed' %}{{ ui.state(u.status.value, 'muted') }}
-                        {% else %}{{ ui.state(row.stage == 'operator' ? 'operator' : 'active', 'ok') }}{% endif %}
+                        {% else %}{{ ui.state(row.stage in ['operator', 'guest'] ? row.stage : 'active', 'ok') }}{% endif %}
                     {% else %}
                         {{ ui.state(s.status.value == 'new' ? 'signed up' : s.status.value, row.stage == 'awaiting' ? 'warn' : 'muted') }}
                     {% endif %}

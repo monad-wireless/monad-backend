@@ -354,7 +354,9 @@ class AuthController extends AbstractController
                 new OA\Property(property: 'email', type: 'string', format: 'email', example: 'user@example.com', description: 'User email address'),
                 new OA\Property(property: 'name', type: 'string', example: 'John Doe', nullable: true, description: 'User full name'),
                 new OA\Property(property: 'is_operator', type: 'boolean', example: false, description: 'May this account reach the operator surfaces (lab console, operator takes)? True for ROLE_SUPERADMIN.'),
-                new OA\Property(property: 'participant_code', type: 'string', example: 'p-0123456789abcdef', description: 'The pseudonym this account has in every recording. Stable across phones and sign-ins.')
+                new OA\Property(property: 'participant_code', type: 'string', example: 'p-0123456789abcdef', description: 'The pseudonym this account has in every recording. Stable across phones and sign-ins.'),
+                new OA\Property(property: 'guest', type: 'boolean', example: false, description: 'True for an anonymous account minted by an event pass.'),
+                new OA\Property(property: 'access_ends_at', type: 'string', format: 'date-time', nullable: true, description: 'A guest account stops working at this instant (the pass end). Null for ordinary accounts.')
             ]
         )
     )]
@@ -396,6 +398,10 @@ class AuthController extends AbstractController
             // Until app 1.2.0+22 the phone named itself by its own login counter ("1", "7"), so two
             // people could share an id and one person got a new one at each sign-in.
             'participant_code' => $user->getParticipantCode(),
+            // 2026-12-09: a guest account (event pass) has no email or password the person knows,
+            // so the app hides the password and email surfaces and shows when access ends.
+            'guest' => $user->isGuest(),
+            'access_ends_at' => $user->getAccessPass()?->usableUntil()->format(\DATE_ATOM),
         ]);
     }
 }

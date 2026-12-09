@@ -68,6 +68,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 16, nullable: true)]
     private ?string $cohort = null;
 
+    /**
+     * Set only on a guest account: the event pass that minted it (2026-12-09). The account works
+     * only while that pass is open (`GuestAccessWindowListener`). NULL for every ordinary account.
+     */
+    #[ORM\ManyToOne(targetEntity: AccessPass::class)]
+    #[ORM\JoinColumn(name: 'access_pass_id', nullable: true, onDelete: 'RESTRICT')]
+    private ?AccessPass $accessPass = null;
+
+    /** The consent text version this person accepted in the app, and when. Guests only so far. */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $consentVersion = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $consentedAt = null;
+
     public function __construct()
     {
         $this->id = Uuid::v4();
@@ -334,6 +349,41 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setCohort(?string $cohort): static
     {
         $this->cohort = $cohort;
+
+        return $this;
+    }
+
+    public function getAccessPass(): ?AccessPass
+    {
+        return $this->accessPass;
+    }
+
+    public function setAccessPass(?AccessPass $accessPass): static
+    {
+        $this->accessPass = $accessPass;
+
+        return $this;
+    }
+
+    public function isGuest(): bool
+    {
+        return $this->accessPass !== null;
+    }
+
+    public function getConsentVersion(): ?string
+    {
+        return $this->consentVersion;
+    }
+
+    public function getConsentedAt(): ?\DateTimeImmutable
+    {
+        return $this->consentedAt;
+    }
+
+    public function recordConsent(string $version, \DateTimeImmutable $at): static
+    {
+        $this->consentVersion = $version;
+        $this->consentedAt = $at;
 
         return $this;
     }
