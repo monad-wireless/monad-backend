@@ -13,7 +13,7 @@
 mcp:
     app: 'monad-lab'
     version: '1.0.0'
-    description: 'Lab content authoring for MonadCount: quests, scan markers, session tallies.'
+    description: 'Lab content authoring for MonadCount: quests, scan markers, session tallies, event access passes.'
     instructions: |
         This server authors the content of a running measurement lab.
 
