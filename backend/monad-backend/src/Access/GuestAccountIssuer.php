@@ -20,7 +20,8 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * A guest account is an ordinary `users` row with three differences:
  *
  * - its email is synthetic (`guest-<random>@guest.monad.invalid`, RFC 2606 `.invalid`), so it
- *   carries no personal data and can never receive mail;
+ *   carries no personal data and can never receive mail, and its name is a generated joke
+ *   (`GuestNameGenerator`, 2026-12-10), never a person's;
  * - its password is 32 random bytes that are hashed and then forgotten, so the password login
  *   cannot reach it; the JWT this call returns is the only credential, valid for `token_ttl`;
  * - `access_pass_id` names the pass, and the account works only while that pass is open.
@@ -89,6 +90,7 @@ final class GuestAccountIssuer
 
             $user = (new User())
                 ->setEmail(sprintf('guest-%s@%s', bin2hex(random_bytes(8)), self::GUEST_EMAIL_DOMAIN))
+                ->setName(GuestNameGenerator::generate())
                 ->setStatus(UserStatus::ACTIVE)
                 ->setCohort($pass->getCohort())
                 ->setAccessPass($pass)

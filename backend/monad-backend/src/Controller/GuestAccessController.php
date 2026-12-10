@@ -100,7 +100,7 @@ final class GuestAccessController extends AbstractController
 
         return $this->json([
             'email' => $user->getEmail(),
-            'name' => null,
+            'name' => $user->getName(),
             'token' => $jwt->create($user),
             'status' => $user->getStatus()->value,
             'guest' => true,

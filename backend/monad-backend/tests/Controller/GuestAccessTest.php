@@ -83,6 +83,18 @@ final class GuestAccessTest extends KernelTestCase
         return json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
     }
 
+    /** "<adjective> <character>" back into its two parts, by the known adjectives (some have spaces). */
+    private static function splitName(string $name): array
+    {
+        foreach (\App\Access\GuestNameGenerator::ADJECTIVES as $adjective) {
+            if (str_starts_with($name, $adjective . ' ')) {
+                return [$adjective, substr($name, strlen($adjective) + 1)];
+            }
+        }
+
+        return [$name, ''];
+    }
+
     /** @return array<string, mixed> */
     private function join(string $code, bool $age = true, string $consent = '2026-12-09'): array
     {
@@ -133,6 +145,10 @@ final class GuestAccessTest extends KernelTestCase
         self::assertTrue($body['guest']);
         self::assertIsString($body['token']);
         self::assertStringEndsWith('@guest.monad.invalid', $body['email']);
+        self::assertIsString($body['name'], 'a guest gets a generated display name');
+        [$adjective, $character] = self::splitName($body['name']);
+        self::assertContains($adjective, \App\Access\GuestNameGenerator::ADJECTIVES);
+        self::assertContains($character, \App\Access\GuestNameGenerator::CHARACTERS);
         self::assertNotNull($body['access_ends_at']);
 
         $user = static::getContainer()->get(UserRepository::class)->findOneBy(['email' => $body['email']]);
