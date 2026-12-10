@@ -1,0 +1,129 @@
+{% import 'admin/_brand.html.twig' as brand %}
+{#
+  The A4 event poster for one access pass (2026-12-10). Slovak first, English under it.
+
+  One physical page, A4 portrait, no browser margin (@page). The PDF comes from the browser's
+  print dialog (Save as PDF). Every colour and the type face come from the print design key
+  (monad-knowledge design.py, traced to repos/monad-app): ink #0F142F, indigo #5B6ECC, hairline
+  #EFF1F8, Onest. The QR is never tinted or shrunk: black on white, ECC H, with its quiet zone.
+
+  The steps describe the real path: the camera opens the app on "Join an event" when it is
+  installed, else https://monad.dubec.dev/p/<code> with the install buttons; the join screen's
+  labels ("I am 16 or older.", "Join") are English in the app, so they are quoted in English.
+
+  Colour is painted with SVG fills and borders, not CSS backgrounds, so the poster prints the same
+  when "Background graphics" is off in the print dialog.
+#}
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>{{ pass.label }} - plagat A4</title>
+<style>
+@font-face{font-family:Onest;font-weight:400;font-display:block;src:url("/fonts/onest/Onest-Regular.ttf") format("truetype")}
+@font-face{font-family:Onest;font-weight:500;font-display:block;src:url("/fonts/onest/Onest-Medium.ttf") format("truetype")}
+@font-face{font-family:Onest;font-weight:600;font-display:block;src:url("/fonts/onest/Onest-SemiBold.ttf") format("truetype")}
+@font-face{font-family:Onest;font-weight:800;font-display:block;src:url("/fonts/onest/Onest-ExtraBold.ttf") format("truetype")}
+
+@page { size: A4 portrait; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { font-family: Onest, sans-serif; color: #0F142F; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.sheet {
+  width: 210mm; height: 297mm; padding: 13mm 15mm 12mm;
+  display: flex; flex-direction: column; overflow: hidden; background: #fff; position: relative;
+}
+.brandbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 5mm; border-bottom: 0.4mm solid #EFF1F8; }
+.brandbar .brand-monad { height: 11mm; }
+.brandbar .brand-fiit { height: 10mm; }
+
+.kicker { margin-top: 6mm; font-size: 9pt; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #5B6ECC; }
+.event { margin-top: 1.5mm; font-size: 31pt; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; }
+.headline { margin-top: 3mm; font-size: 17pt; line-height: 1.2; font-weight: 600; }
+.en { color: #5A6180; font-weight: 400; }
+.headline .en { display: block; font-size: 12pt; margin-top: 0.8mm; }
+
+.qrblock { margin: 7mm auto 0; display: flex; flex-direction: column; align-items: center; }
+.qrframe { width: 104mm; height: 104mm; border: 1.2mm solid #5B6ECC; border-radius: 5mm; padding: 1.5mm; }
+.qrframe svg { width: 100%; height: 100%; display: block; }
+.scanline { margin-top: 3mm; font-size: 12pt; font-weight: 600; text-align: center; }
+.scanline .en { font-weight: 400; font-size: 10pt; }
+
+.steps { margin-top: 7mm; display: flex; flex-direction: column; gap: 3.6mm; }
+.step { display: grid; grid-template-columns: 9mm minmax(0, 1fr); column-gap: 4mm; align-items: start; }
+.num { width: 9mm; height: 9mm; border-radius: 50%; border: 0.6mm solid #5B6ECC; color: #5B6ECC; font-weight: 800; font-size: 12pt; display: flex; align-items: center; justify-content: center; }
+.step p { font-size: 11.5pt; line-height: 1.3; font-weight: 500; }
+.step p.en { margin-top: 0.6mm; font-size: 9.5pt; line-height: 1.3; font-weight: 400; }
+q { quotes: "\201E" "\201C"; font-weight: 600; }
+.en q { quotes: "\201C" "\201D"; }
+
+.foot { margin-top: auto; padding-top: 4mm; border-top: 0.4mm solid #EFF1F8; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8mm; row-gap: 1.5mm; font-size: 9pt; line-height: 1.35; }
+.foot .when { text-align: right; font-weight: 600; white-space: nowrap; }
+.foot .code { grid-column: 1 / -1; color: #5A6180; }
+.foot .code b { color: #0F142F; font-weight: 600; letter-spacing: 0.02em; }
+
+.toolbar { font-family: system-ui, sans-serif; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; max-width: 210mm; margin: 16px auto; }
+.toolbar button { font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #5B6ECC; color: #fff; cursor: pointer; }
+.toolbar span { font-size: 13px; color: #3D4463; }
+@media screen {
+  body { background: #E4E6EE; padding-bottom: 24px; }
+  .sheet { margin: 0 auto; box-shadow: 0 2px 12px rgba(15, 20, 47, 0.18); }
+}
+@media print { .toolbar { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button type="button" onclick="window.print()">Download PDF</button>
+  <span>In the print dialog choose <b>Save as PDF</b>, paper <b>A4</b>, margins <b>None</b>, scale <b>100 %</b>.</span>
+  {% if state != 'open' and state != 'not_started' %}<span><b>Warning:</b> this pass is {{ state }}. A visitor who scans it cannot join.</span>{% endif %}
+</div>
+
+<main class="sheet">
+  <header class="brandbar">
+    {{ brand.monad_logo('11mm') }}
+    {{ brand.fiit_logo('10mm') }}
+  </header>
+
+  <p class="kicker">Výskum Wi-Fi snímania na FIIT STU · Wi-Fi sensing research</p>
+  <h1 class="event">{{ pass.label }}</h1>
+  <p class="headline">Zapoj sa do merania so svojím mobilom.<span class="en">Take part in the measurement with your phone.</span></p>
+
+  <section class="qrblock">
+    <div class="qrframe">{{ qr_svg|raw }}</div>
+    <p class="scanline">Naskenuj fotoaparátom mobilu <span class="en">· Scan with your phone camera</span></p>
+  </section>
+
+  <ol class="steps">
+    <li class="step">
+      <span class="num">1</span>
+      <div>
+        <p>Naskenuj QR kód fotoaparátom. Ak máš aplikáciu MonadCount, otvorí sa rovno pripojenie k podujatiu.</p>
+        <p class="en">Scan the QR code with the camera. If you have the MonadCount app, it opens on joining the event.</p>
+      </div>
+    </li>
+    <li class="step">
+      <span class="num">2</span>
+      <div>
+        <p>Aplikáciu ešte nemáš? Nainštaluj ju zo stránky, ktorá sa otvorí (iPhone cez TestFlight, Android ako APK). Potom kód naskenuj znova.</p>
+        <p class="en">No app yet? Install it from the page that opens (iPhone through TestFlight, Android as an APK). Then scan the code again.</p>
+      </div>
+    </li>
+    <li class="step">
+      <span class="num">3</span>
+      <div>
+        <p>Zaškrtni <q>I am 16 or older.</q> a súhlas, potom ťukni na <q>Join</q>. Hotovo, bez e-mailu a hesla.</p>
+        <p class="en">Tick <q>I am 16 or older.</q> and the consent, then tap <q>Join</q>. Done: no email, no password.</p>
+      </div>
+    </li>
+  </ol>
+
+  <footer class="foot">
+    <p>Účet hosťa funguje len počas podujatia.<br><span class="en">The guest account works only during the event.</span></p>
+    <p class="when">{{ window }}<br><span class="en">Len pre 16+ · 16+ only</span></p>
+    <p class="code">Kód na ručné zadanie · Code to type: <b>{{ pass.code }}</b> &nbsp;·&nbsp; Čo zaznamenávame · What we record: <b>monad.dubec.dev/privacy</b></p>
+  </footer>
+</main>
+</body>
+</html>

@@ -89,9 +89,12 @@ class AccessPassCrudController extends AbstractCrudController
     public function configureActions(Actions $actions): Actions
     {
         $qr = Action::new('qr', 'QR to print')->linkToCrudAction('qr');
+        $poster = Action::new('poster', 'Poster A4 (PDF)')->linkToCrudAction('poster');
 
         return $actions
             ->disable(Action::DELETE)
+            ->add(Crud::PAGE_INDEX, $poster)
+            ->add(Crud::PAGE_DETAIL, $poster)
             ->add(Crud::PAGE_INDEX, $qr)
             ->add(Crud::PAGE_DETAIL, $qr)
             ->add(Crud::PAGE_INDEX, Action::DETAIL);
@@ -154,5 +157,86 @@ class AccessPassCrudController extends AbstractCrudController
             'Content-Type' => 'text/html; charset=utf-8',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /**
+     * The A4 event poster (2026-12-10): brand bar, event name, the QR, three steps in Slovak and
+     * English, the window and the typed-code fallback. The PDF is the browser's Save as PDF; the
+     * page declares `@page A4` with no margin, so the dialog needs no setting but "Margins: None".
+     */
+    #[AdminRoute(path: '/{entityId}/poster', name: 'poster')]
+    public function poster(AdminContext $context): Response
+    {
+        $pass = $context->getEntity()->getInstance();
+        if (!$pass instanceof AccessPass) {
+            throw $this->createNotFoundException();
+        }
+
+        $html = $this->renderView('admin/access_pass_poster.html.twig', [
+            'pass' => $pass,
+            'state' => $pass->stateAt(new \DateTimeImmutable()),
+            'window' => $this->window($pass),
+            'qr_svg' => self::qrSvg(AccessPassCode::url($pass->getCode())),
+        ]);
+
+        return new Response($html, Response::HTTP_OK, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** "11. 12. 2026, 07:00 – 18:00" in admin wall time; both dates when the window spans days. */
+    private function window(AccessPass $pass): string
+    {
+        $zone = new \DateTimeZone($this->timezone !== '' ? $this->timezone : 'UTC');
+        $from = $pass->getValidFrom()->setTimezone($zone);
+        $to = $pass->getValidTo()->setTimezone($zone);
+
+        return $from->format('Y-m-d') === $to->format('Y-m-d')
+            ? sprintf('%s, %s – %s', $from->format('j. n. Y'), $from->format('H:i'), $to->format('H:i'))
+            : sprintf('%s – %s', $from->format('j. n. Y, H:i'), $to->format('j. n. Y, H:i'));
+    }
+
+    /**
+     * The QR as one SVG path in module units, with the 4-module quiet zone the QR standard asks
+     * for. Drawn from the encoder's matrix rather than with SvgWriter, because SvgWriter rounds the
+     * margin in pixels, so the quiet zone would depend on the payload length. Black on white, ECC H,
+     * run-length rows so no hairline seam appears between modules (as in design.py:qr_svg).
+     */
+    private static function qrSvg(string $payload): string
+    {
+        $matrix = (new Builder(
+            writer: new SvgWriter(),
+            data: $payload,
+            errorCorrectionLevel: ErrorCorrectionLevel::High,
+            size: 400,
+            margin: 0,
+        ))->build()->getMatrix();
+
+        $n = $matrix->getBlockCount();
+        $path = '';
+        for ($row = 0; $row < $n; ++$row) {
+            $col = 0;
+            while ($col < $n) {
+                if ($matrix->getBlockValue($row, $col) !== 1) {
+                    ++$col;
+                    continue;
+                }
+                $start = $col;
+                while ($col < $n && $matrix->getBlockValue($row, $col) === 1) {
+                    ++$col;
+                }
+                $path .= sprintf('M%d %dh%dv1h-%dz', $start, $row, $col - $start, $col - $start);
+            }
+        }
+        $outer = $n + 8;
+
+        return sprintf(
+            '<svg viewBox="-4 -4 %1$d %1$d" shape-rendering="crispEdges" role="img" aria-label="QR %2$s">'
+            .'<rect x="-4" y="-4" width="%1$d" height="%1$d" fill="#fff"/><path fill="#000" d="%3$s"/></svg>',
+            $outer,
+            htmlspecialchars($payload, ENT_QUOTES),
+            $path,
+        );
     }
 }

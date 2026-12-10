@@ -79,6 +79,42 @@ final class AccessPassAdminTest extends KernelTestCase
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
     }
 
+    /**
+     * The A4 poster: one sheet, both marks, the event name, the code to type, the window in admin
+     * wall time, and a QR whose quiet zone is 4 modules on every side whatever the payload length.
+     */
+    public function testThePosterIsOneA4SheetWithTheEventAndAQuietZone(): void
+    {
+        $response = $this->call('/admin/access-pass/' . $this->pass->getId() . '/poster');
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $html = (string) $response->getContent();
+        self::assertStringContainsString('size: A4 portrait', $html);
+        self::assertSame(1, substr_count($html, 'class="sheet"'));
+        self::assertStringContainsString('Admin Test Day', $html);
+        self::assertStringContainsString($this->pass->getCode(), $html);
+        self::assertStringContainsString('aria-label="monad"', $html);
+        self::assertStringContainsString('aria-label="STU FIIT"', $html);
+        self::assertStringContainsString('aria-label="QR https://monad.dubec.dev/p/' . $this->pass->getCode() . '"', $html);
+        self::assertSame(1, preg_match('/viewBox="-4 -4 (\d+) \1"/', $html, $box), 'the QR viewBox carries a 4-module margin');
+        self::assertSame(0, ((int) $box[1] - 8 - 21) % 4, 'a QR side is 21 + 4k modules');
+        self::assertStringContainsString('Zapoj sa do merania', $html);
+        self::assertStringContainsString('Take part in the measurement', $html);
+    }
+
+    public function testThePosterWindowIsAdminWallTime(): void
+    {
+        $pass = new AccessPass('test-admin-pass-window-' . bin2hex(random_bytes(3)), 'Window Day', 'test-dod',
+            new \DateTimeImmutable('2026-12-11T07:00:00+01:00'), new \DateTimeImmutable('2026-12-11T18:00:00+01:00'));
+        $this->em->persist($pass);
+        $this->em->flush();
+
+        $html = (string) $this->call('/admin/access-pass/' . $pass->getId() . '/poster')->getContent();
+
+        self::assertStringContainsString('11. 12. 2026, 07:00 – 18:00', $html);
+    }
+
     public function testGuestsHaveTheirOwnPeopleTab(): void
     {
         $html = (string) $this->call('/admin/people?stage=guest')->getContent();
