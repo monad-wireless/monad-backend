@@ -128,6 +128,17 @@ class QuestController extends AbstractController
                 ));
             }
 
+            // Event pass scope (2026-12-10). A guest sees only the quests its pass lists (an
+            // empty list = every public quest). Filtered like the audience, for the same reason;
+            // `startQuest()` enforces it separately.
+            $pass = $this->getUser() instanceof User ? $this->getUser()->getAccessPass() : null;
+            if ($pass !== null) {
+                $quests = array_values(array_filter(
+                    $quests,
+                    static fn ($quest) => $pass->allowsQuest($quest)
+                ));
+            }
+
             // Capability filtering. A device sends what it can do; a quest that needs more is
             // withheld rather than offered and failed halfway through. Sending nothing keeps the
             // old behaviour (everything is offered), so existing clients are unaffected.
@@ -420,6 +431,15 @@ class QuestController extends AbstractController
         // a 403 here would give that away again through the back door. To someone
         // without the role, an operator quest simply is not there.
         if ($quest->isOperatorOnly() && !$this->isGranted('ROLE_SUPERADMIN')) {
+            return $this->json([
+                'error' => 'Quest not found'
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        // Event pass scope (2026-12-10). A quest outside the guest's pass is not there for the
+        // guest, so 404 like the audience gate above.
+        $pass = $user->getAccessPass();
+        if ($pass !== null && !$pass->allowsQuest($quest)) {
             return $this->json([
                 'error' => 'Quest not found'
             ], Response::HTTP_NOT_FOUND);

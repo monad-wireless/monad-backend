@@ -14,6 +14,7 @@ use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
 use EasyCorp\Bundle\EasyAdminBundle\Context\AdminContext;
 use EasyCorp\Bundle\EasyAdminBundle\Controller\AbstractCrudController;
+use EasyCorp\Bundle\EasyAdminBundle\Field\AssociationField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\DateTimeField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IntegerField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextareaField;
@@ -111,6 +112,13 @@ class AccessPassCrudController extends AbstractCrudController
             ->setHelp('New guests can join until this instant. Their accounts keep working 6 h longer, so uploads finish.');
         yield IntegerField::new('maxAccounts')->setLabel('Max guests')
             ->setHelp('Empty = no cap.');
+        yield AssociationField::new('quests')->setLabel('Quests for guests')
+            ->setFormTypeOptions(['by_reference' => false, 'choice_label' => 'name'])
+            ->setQueryBuilder(fn ($qb) => $qb->andWhere('entity.audience = :public')->setParameter('public', 'public')->orderBy('entity.name', 'ASC'))
+            ->setHelp('Guests of this pass see and can start only these quests. Empty = every public quest.')
+            ->formatValue(fn ($value, ?AccessPass $pass) => $pass === null || $pass->getQuests()->isEmpty()
+                ? 'All public quests'
+                : implode(', ', array_map(static fn ($q) => $q->getName(), $pass->getQuests()->toArray())));
         yield TextField::new('id', 'Guests so far')
             ->formatValue(fn ($value, ?AccessPass $pass) => $pass === null ? '0' : (string) $this->passes->countAccounts($pass))
             ->hideOnForm();

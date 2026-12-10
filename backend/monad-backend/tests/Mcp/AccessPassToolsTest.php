@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Mcp;
 
 use App\Entity\AccessPass;
+use App\Entity\Quest;
+use App\Entity\User;
 use App\Mcp\AccessPassTools;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -18,6 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class AccessPassToolsTest extends KernelTestCase
 {
     private const PREFIX = 'test-mcp-pass';
+    private const QUEST_PREFIX = 'Pass tool test ';
 
     private EntityManagerInterface $em;
     private AccessPassTools $tools;
@@ -39,7 +42,10 @@ final class AccessPassToolsTest extends KernelTestCase
 
     private function scrub(): void
     {
-        $this->em->getConnection()->executeStatement('DELETE FROM access_passes WHERE code LIKE :c', ['c' => self::PREFIX . '%']);
+        $c = $this->em->getConnection();
+        $c->executeStatement('DELETE FROM access_passes WHERE code LIKE :c', ['c' => self::PREFIX . '%']);
+        $c->executeStatement('DELETE FROM quests WHERE name LIKE :n', ['n' => self::QUEST_PREFIX . '%']);
+        $c->executeStatement('DELETE FROM users WHERE email LIKE :e', ['e' => self::PREFIX . '-%']);
     }
 
     /** @return array<string, mixed> */
@@ -133,6 +139,52 @@ final class AccessPassToolsTest extends KernelTestCase
         $lifted = $this->tools->passUpdate($created['code'], revoke: false);
         self::assertNotSame('revoked', $lifted['updated']['state']);
         self::assertNull($this->stored($created['code'])->getRevokedAt());
+    }
+
+    private function quest(string $name, string $audience = 'public'): void
+    {
+        $author = (new User())->setEmail(self::PREFIX . '-' . bin2hex(random_bytes(4)) . '@example.test')->setPassword('x');
+        $quest = (new Quest())->setName($name)->setDescription('A quest this test owns.')
+            ->setAvailableFrom(new \DateTime('-1 day'))->setPoints(1.0)->setCreatedBy($author)->setAudience($audience);
+        $this->em->persist($author);
+        $this->em->persist($quest);
+        $this->em->flush();
+    }
+
+    public function testQuestsAreSetByNameAndClearedWithAnEmptyList(): void
+    {
+        $created = $this->create();
+        $names = [self::QUEST_PREFIX . 'a', self::QUEST_PREFIX . 'b'];
+        $this->quest($names[0]);
+        $this->quest($names[1]);
+
+        $set = $this->tools->passUpdate($created['code'], quests: $names);
+        self::assertArrayNotHasKey('error', $set, json_encode($set));
+        self::assertSame($names, $set['updated']['quests']);
+
+        $cleared = $this->tools->passUpdate($created['code'], quests: []);
+        self::assertSame([], $cleared['updated']['quests']);
+        self::assertTrue($this->stored($created['code'])->getQuests()->isEmpty());
+    }
+
+    public function testAnOperatorQuestIsRefused(): void
+    {
+        $created = $this->create();
+        $this->quest(self::QUEST_PREFIX . 'operator', 'operator');
+
+        $result = $this->tools->passUpdate($created['code'], quests: [self::QUEST_PREFIX . 'operator']);
+
+        self::assertStringContainsString('operator-only', $result['error'] ?? '');
+    }
+
+    public function testAnUnknownQuestNameIsRefusedAndChangesNothing(): void
+    {
+        $created = $this->create();
+
+        $result = $this->tools->passUpdate($created['code'], quests: ['No such quest anywhere'], label: 'Changed');
+
+        self::assertArrayHasKey('error', $result);
+        self::assertSame('MCP Test Day', $this->stored($created['code'])->getLabel());
     }
 
     public function testAnUnknownCodeIsAnError(): void

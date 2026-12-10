@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use App\Repository\AccessPassRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -20,8 +22,9 @@ use Symfony\Component\Validator\Constraints as Assert;
  * - HOW MANY: `maxAccounts` caps the guests one pass can mint (NULL = no cap).
  * - UNDER WHICH LABEL: `cohort` is copied onto every guest account (`users.cohort`).
  *
- * A guest sees the same quests as any participant (decision 2026-12-09). Quest scoping per pass
- * is not modelled; add it here if an event ever needs it.
+ * QUESTS (2026-12-10): `quests` lists what a guest of this pass may see and start. Empty = every
+ * public quest, the 2026-12-09 behaviour. The list narrows, it never widens: an operator quest on
+ * it stays hidden from guests. Rows point at the quest, so a rename keeps the scope.
  *
  * The code is the secret in the QR. It is long and random (`AccessPassCode::generate`), so a pass
  * cannot be guessed, and an operator can revoke a leaked one (`revokedAt`). Delete is disabled in
@@ -72,6 +75,14 @@ class AccessPass
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
 
+    /** @var Collection<int, Quest> */
+    #[ORM\ManyToMany(targetEntity: Quest::class)]
+    #[ORM\JoinTable(name: 'access_pass_quests')]
+    #[ORM\JoinColumn(name: 'access_pass_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'quest_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
+    #[ORM\OrderBy(['name' => 'ASC'])]
+    private Collection $quests;
+
     public function __construct(
         string $code,
         string $label,
@@ -88,6 +99,35 @@ class AccessPass
         $this->validTo = self::local($validTo);
         $this->maxAccounts = $maxAccounts;
         $this->createdAt = new \DateTimeImmutable();
+        $this->quests = new ArrayCollection();
+    }
+
+    /** Whether a guest of this pass may see and start `$quest`. An empty list allows every quest. */
+    public function allowsQuest(Quest $quest): bool
+    {
+        return $this->quests->isEmpty() || $this->quests->contains($quest);
+    }
+
+    /** @return Collection<int, Quest> */
+    public function getQuests(): Collection
+    {
+        return $this->quests;
+    }
+
+    public function addQuest(Quest $quest): static
+    {
+        if (!$this->quests->contains($quest)) {
+            $this->quests->add($quest);
+        }
+
+        return $this;
+    }
+
+    public function removeQuest(Quest $quest): static
+    {
+        $this->quests->removeElement($quest);
+
+        return $this;
     }
 
     /**

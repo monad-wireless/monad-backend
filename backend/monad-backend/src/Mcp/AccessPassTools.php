@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Access\AccessPassCode;
 use App\Entity\AccessPass;
+use App\Entity\Quest;
 use App\Repository\AccessPassRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Mcp\Capability\Attribute\McpTool;
@@ -66,6 +67,7 @@ class AccessPassTools
     }
 
     /**
+     * @param list<string>|null $quests
      * @return array<string, mixed>
      */
     #[McpTool(
@@ -80,6 +82,8 @@ class AccessPassTools
             max_accounts: cap on guest accounts; omit for no cap
             prefix:       readable start of the code (default "event"); 20 random characters follow
             note:         operator note, never shown to visitors
+            quests:       names of the only quests its guests see and can start; omit or [] for
+                          every public quest. Operator-only quests are refused here.
 
             A time without an offset is read in the admin timezone (Europe/Bratislava). The code is
             generated and is the secret inside the QR: anyone who has it can mint a guest account
@@ -94,6 +98,7 @@ class AccessPassTools
         ?int $max_accounts = null,
         string $prefix = 'event',
         ?string $note = null,
+        ?array $quests = null,
     ): array {
         try {
             $from = $this->parseTime($valid_from);
@@ -101,10 +106,17 @@ class AccessPassTools
         } catch (\Exception $e) {
             return ['error' => 'Cannot read valid_from or valid_to: ' . $e->getMessage()];
         }
+        $scope = $this->resolveQuests($quests ?? []);
+        if (is_string($scope)) {
+            return ['error' => $scope];
+        }
 
         $pass = new AccessPass(AccessPassCode::generate($prefix), trim($label), trim($cohort), $from, $to, $max_accounts);
         if ($note !== null && trim($note) !== '') {
             $pass->setNote($note);
+        }
+        foreach ($scope as $quest) {
+            $pass->addQuest($quest);
         }
         if (($errors = $this->violations($pass)) !== null) {
             return $errors;
@@ -116,6 +128,7 @@ class AccessPassTools
     }
 
     /**
+     * @param list<string>|null $quests
      * @return array<string, mixed>
      */
     #[McpTool(
@@ -128,6 +141,8 @@ class AccessPassTools
             max_accounts: new cap; 0 removes the cap
             revoke:       true stops the pass at once (every guest of it is refused, no grace);
                           false lifts a revocation
+            quests:       replaces the quest list (names); [] = every public quest again.
+                          Applies at once to the quest list and to every quest start.
 
             The check runs live on every guest request, so a moved window or a revocation applies
             immediately and needs no job. Changing `cohort` affects only guests minted afterwards:
@@ -144,14 +159,29 @@ class AccessPassTools
         ?int $max_accounts = null,
         ?string $note = null,
         ?bool $revoke = null,
+        ?array $quests = null,
     ): array {
         $parsed = AccessPassCode::parse($code);
         $pass = $parsed === null ? null : $this->passes->findByCode($parsed);
         if ($pass === null) {
             return ['error' => sprintf('No access pass with code "%s".', $code)];
         }
+        // Resolved before anything changes, so an unknown name leaves the row untouched.
+        $scope = $quests === null ? null : $this->resolveQuests($quests);
+        if (is_string($scope)) {
+            return ['error' => $scope];
+        }
 
         $changed = [];
+        if ($scope !== null) {
+            foreach ($pass->getQuests()->toArray() as $old) {
+                $pass->removeQuest($old);
+            }
+            foreach ($scope as $quest) {
+                $pass->addQuest($quest);
+            }
+            $changed[] = 'quests';
+        }
         try {
             if ($valid_from !== null) {
                 $pass->setValidFrom($this->parseTime($valid_from));
@@ -205,6 +235,33 @@ class AccessPassTools
         return ['updated' => $this->describe($pass, new \DateTimeImmutable()), 'changed' => $changed];
     }
 
+    /**
+     * Quest names to entities, or the error to return. Operator quests are refused: a guest never
+     * sees one, so listing it would read as allowed and do nothing.
+     *
+     * @param array<mixed> $names
+     * @return list<Quest>|string
+     */
+    private function resolveQuests(array $names): array|string
+    {
+        $found = [];
+        foreach ($names as $name) {
+            if (!is_string($name) || trim($name) === '') {
+                return 'quests must be a list of quest names.';
+            }
+            $quest = $this->entityManager->getRepository(Quest::class)->findOneBy(['name' => trim($name)]);
+            if ($quest === null) {
+                return sprintf('No quest named "%s". lab_quest_list gives the names.', $name);
+            }
+            if ($quest->isOperatorOnly()) {
+                return sprintf('Quest "%s" is operator-only; guests never see it.', $name);
+            }
+            $found[] = $quest;
+        }
+
+        return $found;
+    }
+
     /** A time without an offset is admin wall time, as on the CLI and in the admin form. */
     private function parseTime(string $value): \DateTimeImmutable
     {
@@ -249,6 +306,8 @@ class AccessPassTools
             'guests' => $this->passes->countAccounts($pass),
             'revoked_at' => $at($pass->getRevokedAt()),
             'note' => $pass->getNote(),
+            // [] = every public quest.
+            'quests' => array_values(array_map(static fn (Quest $q): string => $q->getName(), $pass->getQuests()->toArray())),
             'qr_url' => AccessPassCode::url($pass->getCode()),
             'admin_url' => '/admin/access-pass/' . $pass->getId() . '/qr',
             'timezone' => $zone->getName(),
