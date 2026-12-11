@@ -4,7 +4,9 @@ namespace App\Controller\Admin;
 
 use EasyCorp\Bundle\EasyAdminBundle\Security\Permission;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Http\Util\TargetPathTrait;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
@@ -18,8 +20,10 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
  */
 class SecurityController extends AbstractController
 {
+    use TargetPathTrait;
+
     #[Route('/admin/login', name: 'admin_login')]
-    public function login(AuthenticationUtils $authenticationUtils): Response
+    public function login(AuthenticationUtils $authenticationUtils, Request $request): Response
     {
         return $this->render('@EasyAdmin/page/login.html.twig', [
             'error' => $authenticationUtils->getLastAuthenticationError(),
@@ -30,7 +34,11 @@ class SecurityController extends AbstractController
             'favicon_path' => '/favicon.ico',
             'page_title' => 'MonadCount',
             'csrf_token_intention' => 'authenticate',
-            'target_path' => $this->generateUrl('admin'),
+            // The page the firewall saved when it sent the browser here (2026-12-11), so a console
+            // page whose session expired is where sign-in returns. A fixed '/admin' here used to
+            // override that and every sign-in landed on Today. Only an admin page qualifies: never
+            // the JSON API, never another host.
+            'target_path' => $this->returnPath($request),
             'username_label' => 'Email',
             'password_label' => 'Password',
             // No "forgot password" link: there is no reset flow, and an operator locked out is
@@ -41,6 +49,18 @@ class SecurityController extends AbstractController
             // convenience for an operator and an unattended-laptop foothold for everyone else.
             'remember_me_enabled' => false,
         ]);
+    }
+
+    private function returnPath(Request $request): string
+    {
+        $saved = $request->hasSession() ? $this->getTargetPath($request->getSession(), 'admin') : null;
+        $path = is_string($saved) ? (string) parse_url($saved, PHP_URL_PATH) : '';
+        $query = is_string($saved) ? parse_url($saved, PHP_URL_QUERY) : null;
+        if (str_starts_with($path, '/admin/') && !str_starts_with($path, '/admin/api/') && !str_starts_with($path, '/admin/login')) {
+            return $path . (is_string($query) && $query !== '' ? '?' . $query : '');
+        }
+
+        return $this->generateUrl('admin');
     }
 
     /**

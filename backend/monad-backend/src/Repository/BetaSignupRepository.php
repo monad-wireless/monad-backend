@@ -63,6 +63,43 @@ class BetaSignupRepository extends ServiceEntityRepository
     }
 
     /**
+     * THE definition of "a signup waiting for an account", in one place (2026-12-11).
+     *
+     * A `new` or `invited` signup that no account claims: no `user_id` link, and no account with
+     * the same lower(email). Today's "Needs attention" count and the People desk's "Needs an
+     * account" tab both read this, so the number on Today always equals the rows on the tab it
+     * links to. Until 2026-12-11 Today counted every `new` + `invited` row, and a signup whose
+     * account was made outside `register` (the console, accounts that predate the linker) raised
+     * a warning that opened an empty tab — production showed "3 waiting" over "Nobody in this
+     * stage".
+     *
+     * SQL rather than PHP over the merged lists: the admin polls this.
+     *
+     * @return list<string> signup ids, RFC 4122
+     */
+    public function findAwaitingAccountIds(): array
+    {
+        $sql = <<<'SQL'
+            SELECT s.id::text
+              FROM beta_signups s
+             WHERE s.status IN (:new, :invited)
+               AND s.user_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = lower(s.email))
+             ORDER BY s.created_at DESC
+            SQL;
+
+        return array_map('strval', $this->getEntityManager()->getConnection()->fetchFirstColumn($sql, [
+            'new' => BetaSignupStatus::NEW->value,
+            'invited' => BetaSignupStatus::INVITED->value,
+        ]));
+    }
+
+    public function countAwaitingAccount(): int
+    {
+        return count($this->findAwaitingAccountIds());
+    }
+
+    /**
      * The desk's list over several statuses at once, newest first. An empty list means every
      * status.
      *

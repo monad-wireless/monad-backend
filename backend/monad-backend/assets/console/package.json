@@ -1,0 +1,22 @@
+{
+  "name": "monad-console",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MonadCount lab console: the SPA under /admin/console (2026-12-11).",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vue-tsc --noEmit && vite build && node -e \"require('fs').rmSync('../../public/console/index.html', {force: true})\"",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7",
+    "vue-tsc": "^2.2.0"
+  }
+}

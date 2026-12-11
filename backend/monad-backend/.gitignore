@@ -19,6 +19,11 @@
 # lab.example.json (committed) is the shape; lab.json is the rig.
 /config/lab/lab.json
 
+# The console (SPA under /admin/console) is a build output of assets/console/: the image builds it,
+# a developer runs `npm run build` there for the dev compose.
+/public/console/
+/assets/console/node_modules/
+
 ###> phpunit/phpunit ###
 /phpunit.xml
 /.phpunit.cache/

@@ -154,6 +154,31 @@ custom lists; EasyAdmin registers retain server-side search, sorting and paginat
 libraries and licences live in `public/vendor/`; charts load only on dashboard and analytics pages.
 All admin islands are deferred so their markup exists when they initialise.
 
+**The console (2026-12-11).** A Vue 3 SPA at `/admin/console/*` beside the classic pages, covering
+Today, Event day, People (list, person page, create account, access, new password), Runs (runs and
+recordings registers) and the run, recording and handset pages (run state, quarantine and release,
+handset label). Those three read through `App\Admin\RunPages` and write through `App\Admin\RunControl`,
+which the classic pages and `RunQuarantineController` use too. With
+live auto-refresh (paused while the tab is hidden), a Ctrl/⌘ K palette over pages and records, and
+one client-side DataTable. Source `assets/console/` (Vite, TypeScript); the Dockerfile's `console`
+stage (official `node` image) builds it into `public/console/`, which is gitignored and holds code
+only: nginx serves `public/` without auth. The HTML is `templates/admin/console.html.twig`, served by
+`ConsoleController` behind the admin login; a missing build answers 503 with a sentence. Data comes
+from `ConsoleApiController` under **`/admin/api/*`** (session firewall, not the JWT `/api` one;
+`App\Security\AdminEntryPoint` answers a JSON 401 there and keeps the redirect for pages). Writes need
+the session CSRF token `console` in `X-Console-Csrf` and call the same services as the forms
+(`App\Admin\PersonAccess`, `AccountProvisioner`); a generated password exists only in that response,
+`no-store`. Read models shared with the Twig pages so they cannot drift: `App\Admin\TodayReport`
+(attention items, totals), `App\Admin\PeopleDirectory` (the People merge), `App\Admin\EventDayReport`
+(one access pass as an event). Local work: `npm ci && npm run build` in `assets/console/`; the dev
+compose runs `php -S` under `opcache.validate_timestamps=0`, so restart `monad_symfony` after a PHP
+change.
+
+**"Waiting for an account" has one definition (2026-12-11).** `BetaSignupRepository::findAwaitingAccountIds`:
+a `new`/`invited` signup with no `user_id` and no account with the same lower(email). Today counted
+raw `new`+`invited` until then and production showed "3 signups waiting" over an empty "Needs an
+account" tab.
+
 **Invitations (2026-11-23).** No meeting: the operator pre-creates the account and emails the
 TestFlight link (`InvitationDraft::TESTFLIGHT_URL`), the sign-in e-mail and the generated password.
 `App\Join\InvitationDraft` renders `templates/join/invitation.txt.twig` (Slovak; Android signups

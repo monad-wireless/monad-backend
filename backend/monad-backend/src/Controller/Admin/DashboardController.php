@@ -78,6 +78,8 @@ class DashboardController extends AbstractDashboardController
         private readonly GroundTruthConflictRepository $conflicts,
         private readonly NotificationDeliveryRepository $deliveries,
         private readonly string $adminTimezone,
+        private readonly \App\Admin\TodayReport $today,
+        private readonly \App\Admin\RunPages $runPages,
     ) {
     }
 
@@ -108,90 +110,15 @@ class DashboardController extends AbstractDashboardController
     }
 
     /**
-     * WHAT NEEDS A HUMAN, computed here rather than drawn as seven tiles.
-     *
-     * The contract, and the reason the page is worth opening: an item with a count of zero is
-     * ABSENT. A wall of green zeros trains a reader to skim, and the one row that is not zero
-     * then reads the same as the six that are. When every count is zero the list prints one
-     * sentence instead, which is a statement and not an empty box.
-     *
-     * Each item names the page that fixes it. Nothing here writes, and nothing here is derived
-     * from another item: the fleet row comes from the metrics store, the rest from Postgres,
-     * and an unreachable metrics store contributes NO row rather than a row of zeros — "not
-     * reporting" and "could not ask" are two facts and only one of them is actionable here.
+     * WHAT NEEDS A HUMAN. The list and its contract live in App\Admin\TodayReport, which the
+     * console API reads too, so the two surfaces cannot disagree.
      *
      * @param array<string, mixed> $fleet the FleetMetricsReader snapshot
-     * @return list<array{state: string, count: int|null, text: string, href: string}>
+     * @return list<array{key: string, state: string, count: int, text: string, href: string}>
      */
     private function attention(\DateTimeImmutable $now, array $fleet): array
     {
-        $items = [];
-        $add = static function (array &$items, int $count, string $state, string $text, string $href): void {
-            if ($count > 0) {
-                $items[] = ['state' => $state, 'count' => $count, 'text' => $text, 'href' => $href];
-            }
-        };
-
-        // Values a live quest names that fold to no mirrored card or node: a participant would
-        // scan a code nothing recognises.
-        $add(
-            $items,
-            count($this->markers->driftReport()['mismatch']),
-            'bad',
-            'marker values a live quest names that the placement mirror does not have',
-            $this->generateUrl('admin_lab_placements'),
-        );
-
-        $signups = $this->signups->countByStatus();
-        $add(
-            $items,
-            (int) ($signups['new'] ?? 0) + (int) ($signups['invited'] ?? 0),
-            'warn',
-            'signups waiting for an account',
-            $this->generateUrl('admin_people', ['stage' => 'awaiting']),
-        );
-
-        // Streams landed, metadata.json never did: an upload that stopped half way.
-        $add(
-            $items,
-            $this->sessions->activitySince(null)['incomplete'],
-            'warn',
-            'uploaded sessions with no sidecar',
-            $this->generateUrl('admin_runs'),
-        );
-
-        $add(
-            $items,
-            $this->conflicts->countSince($now->modify('-7 days')),
-            'bad',
-            'ground-truth conflicts (E3) in the last seven days',
-            $this->generateUrl('admin_runs'),
-        );
-
-        $add(
-            $items,
-            count($this->quests->findClosingBetween($now, $now->modify('+7 days'))),
-            'warn',
-            'quests whose window closes within seven days',
-            $this->generateUrl('admin_lab_quests'),
-        );
-
-        // Only when the store answered. `reachable: false` is its own sentence on the Lab page.
-        if (($fleet['reachable'] ?? false) === true) {
-            $expected = (int) round((float) ($fleet['scalars']['nodes_expected'] ?? 0));
-            $reporting = (int) round((float) ($fleet['scalars']['nodes_reporting'] ?? 0));
-            $add($items, max(0, $expected - $reporting), 'bad', 'fleet nodes not reporting', $this->generateUrl('admin_lab'));
-        }
-
-        $add(
-            $items,
-            $this->deliveries->countFailed(),
-            'bad',
-            'notification pushes the worker could not deliver',
-            $this->generateUrl('admin_people_notifications'),
-        );
-
-        return $items;
+        return $this->today->attention($now, $fleet);
     }
 
     // ── Runs ─────────────────────────────────────────────────────────────────────────────────
@@ -254,33 +181,8 @@ class DashboardController extends AbstractDashboardController
             throw new NotFoundHttpException('No enrollment with that id.');
         }
 
-        // The steps THIS walker was asked for, in the order they were served (IP-145), each
-        // paired with what the phone reported for it. A completion with no step row (a step
-        // deleted since) is kept at the end rather than dropped.
-        $quest = $enrollment->getQuest();
-        $ordered = $quest !== null
-            ? RealisedRoute::apply($quest->getSteps()->toArray(), $enrollment->getRealisedSteps())
-            : [];
-        $byStep = [];
-        foreach ($enrollment->getStepCompletions() as $completion) {
-            $byStep[(string) $completion->getStep()?->getId()] = $completion;
-        }
-        $timeline = [];
-        foreach ($ordered as $index => $step) {
-            $completion = $byStep[(string) $step->getId()] ?? null;
-            unset($byStep[(string) $step->getId()]);
-            $timeline[] = ['index' => $index + 1, 'step' => $step, 'completion' => $completion];
-        }
-        foreach ($byStep as $completion) {
-            $timeline[] = ['index' => null, 'step' => $completion->getStep(), 'completion' => $completion];
-        }
-
+        // Timeline and scans come from App\Admin\RunPages, which the console reads too.
         $sessions = $this->sessions->findForEnrollment($enrollment);
-        $sessionIds = array_map(static fn (LabSession $s) => $s->getId(), $sessions);
-        $scans = $sessionIds === [] ? [] : $this->entityManager->createQuery(
-            'SELECT s FROM App\Entity\GroundTruthScan s WHERE s.recordingSessionId IN (:ids) ORDER BY s.receivedAt ASC'
-        )->setParameter('ids', $sessionIds)->setMaxResults(200)->getResult();
-
         $figures = [];
         foreach ($sessions as $session) {
             $figures[$session->getId()] = $this->figuresFor($session);
@@ -288,10 +190,10 @@ class DashboardController extends AbstractDashboardController
 
         return $this->render('admin/enrollment.html.twig', [
             'enrollment' => $enrollment,
-            'timeline' => $timeline,
+            'timeline' => $this->runPages->timeline($enrollment),
             'sessions' => $sessions,
             'figures' => $figures,
-            'scans' => $scans,
+            'scans' => $this->runPages->scansFor(array_map(static fn (LabSession $s) => $s->getId(), $sessions)),
             'snapshot_blocks' => $this->descriptorBlocks($enrollment->getHandsetSnapshot()),
         ]);
     }
@@ -509,6 +411,9 @@ class DashboardController extends AbstractDashboardController
         yield MenuItem::linkToRoute('Notifications', '', 'admin_people_notifications');
         yield MenuItem::linkToRoute('Lab', '', 'admin_lab');
         yield MenuItem::linkToRoute('Settings', '', 'admin_settings');
+        // 2026-12-11: the console (SPA) covers Today, Event day, People and Runs; the pages it
+        // does not cover yet stay here and are linked from its rail.
+        yield MenuItem::linkToUrl('Console (new)', '', $this->generateUrl('admin_console'));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────────────────────
@@ -524,33 +429,7 @@ class DashboardController extends AbstractDashboardController
      */
     private function figuresFor(LabSession $session): array
     {
-        if (!$this->figures->isConfigured()) {
-            return ['urls' => [], 'info_url' => null, 'reason' => $this->figures->unconfiguredReason(), 'floor' => null];
-        }
-        if (!$session->hasArtefact('pose.tsv')) {
-            return ['urls' => [], 'info_url' => null, 'reason' => 'This session recorded no trajectory: no pose.tsv among its artefacts.', 'floor' => null];
-        }
-
-        $floor = (string) ($this->labConfig->bundle()['floor'] ?? '');
-        $floor = $floor === '' ? null : $floor;
-        $participant = $session->getParticipantId();
-        $id = $session->getId();
-
-        $urls = [];
-        foreach (['overview', 'trajectory', 'quality', 'speed'] as $view) {
-            $url = $this->figures->figureUrl($participant, $id, $view);
-            if ($url !== null) {
-                $urls[$view] = $url;
-            }
-        }
-        if ($floor !== null && $session->hasArtefact('mesh.ply')) {
-            $url = $this->figures->figureUrl($participant, $id, 'site', $floor);
-            if ($url !== null) {
-                $urls['site'] = $url;
-            }
-        }
-
-        return ['urls' => $urls, 'info_url' => $this->figures->infoUrl($participant, $id), 'reason' => null, 'floor' => $floor];
+        return $this->runPages->figuresFor($session);
     }
 
     /**
@@ -563,33 +442,7 @@ class DashboardController extends AbstractDashboardController
      */
     private function sidecarBlocks(?array $sidecar): array
     {
-        if ($sidecar === null) {
-            return [];
-        }
-        $order = ['identity', 'environment', 'radio', 'summary', 'lifecycle', 'clock', 'health'];
-        $blocks = [];
-        foreach ($order as $name) {
-            if (is_array($sidecar[$name] ?? null)) {
-                $block = $sidecar[$name];
-                // The whole descriptor sits inside `environment`; it gets its own tables below.
-                if ($name === 'environment') {
-                    unset($block['handset']);
-                }
-                $blocks[] = ['name' => $name, 'rows' => self::flatten($block)];
-            }
-        }
-        foreach ($sidecar as $name => $value) {
-            if (!in_array($name, $order, true) && is_array($value)) {
-                $blocks[] = ['name' => (string) $name, 'rows' => self::flatten($value)];
-            }
-        }
-        if (is_array($sidecar['environment']['handset'] ?? null)) {
-            foreach ($this->descriptorBlocks($sidecar['environment']['handset']) as $block) {
-                $blocks[] = ['name' => 'handset · ' . $block['name'], 'rows' => $block['rows']];
-            }
-        }
-
-        return $blocks;
+        return $this->runPages->sidecarBlocks($sidecar);
     }
 
     /**
@@ -600,66 +453,7 @@ class DashboardController extends AbstractDashboardController
      */
     private function descriptorBlocks(?array $descriptor): array
     {
-        if ($descriptor === null) {
-            return [];
-        }
-        $flat = array_filter($descriptor, static fn ($v) => !is_array($v));
-        $blocks = [['name' => 'facts', 'rows' => self::flatten($flat)]];
-
-        if (is_array($descriptor['capabilities'] ?? null)) {
-            $tokens = array_values(array_filter($descriptor['capabilities'], 'is_string'));
-            sort($tokens);
-            $blocks[] = ['name' => 'capabilities', 'rows' => $tokens === [] ? ['(none)' => ''] : array_fill_keys($tokens, 'claimed')];
-        }
-        if (is_array($descriptor['sensors'] ?? null)) {
-            $rows = [];
-            foreach ($descriptor['sensors'] as $i => $sensor) {
-                if (!is_array($sensor)) {
-                    continue;
-                }
-                $key = (string) ($sensor['kind'] ?? $sensor['name'] ?? $sensor['type'] ?? "sensor $i");
-                $rest = array_diff_key($sensor, ['kind' => 1, 'name' => 1]);
-                $rows[$key] = self::scalarOrJson($rest === [] ? ($sensor['available'] ?? '') : $rest);
-            }
-            $blocks[] = ['name' => 'sensors', 'rows' => $rows === [] ? ['(none reported)' => ''] : $rows];
-        }
-        foreach (['radio', 'state'] as $name) {
-            if (is_array($descriptor[$name] ?? null)) {
-                $rows = self::flatten($descriptor[$name]);
-                $blocks[] = ['name' => $name, 'rows' => $rows === [] ? ['(platform publishes nothing)' => ''] : $rows];
-            }
-        }
-
-        return $blocks;
-    }
-
-    /**
-     * @param array<string, mixed> $map
-     * @return array<string, string>
-     */
-    private static function flatten(array $map): array
-    {
-        $out = [];
-        foreach ($map as $key => $value) {
-            $out[(string) $key] = self::scalarOrJson($value);
-        }
-
-        return $out;
-    }
-
-    private static function scalarOrJson(mixed $value): string
-    {
-        if ($value === null) {
-            return '—';
-        }
-        if (is_bool($value)) {
-            return $value ? 'true' : 'false';
-        }
-        if (is_scalar($value)) {
-            return (string) $value;
-        }
-
-        return (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return $this->runPages->descriptorBlocks($descriptor);
     }
 
     /**
@@ -750,28 +544,7 @@ class DashboardController extends AbstractDashboardController
     /** @return array<string, int> */
     private function counts(): array
     {
-        $count = function (string $class): int {
-            return (int) $this->entityManager->createQueryBuilder()
-                ->select('COUNT(e.id)')->from($class, 'e')
-                ->getQuery()->getSingleScalarResult();
-        };
-
-        return [
-            'users' => $count(User::class),
-            // Roles live in a json column, and PostgreSQL has no LIKE operator for json — the
-            // value has to be cast to text first, which DQL cannot express. Hence native SQL
-            // rather than a query builder. A substring match is honest here: the column holds a
-            // JSON array of role strings, and this is a headline count, not an authorisation
-            // decision (those go through the security layer, which reads the array properly).
-            'admins' => (int) $this->entityManager->getConnection()->fetchOne(
-                "SELECT COUNT(id) FROM users WHERE roles::text LIKE '%ROLE_SUPERADMIN%'"
-            ),
-            'quests' => $count(Quest::class),
-            'devices' => $count(Device::class),
-            'handsets' => $count(Handset::class),
-            'scans' => $count(GroundTruthScan::class),
-            'conflicts' => $count(GroundTruthConflict::class),
-        ];
+        return $this->today->counts();
     }
 
     /**

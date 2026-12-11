@@ -161,6 +161,36 @@ final class PeopleControllerTest extends KernelTestCase
         self::assertSame(UserStatus::ACTIVE, $this->em->find(User::class, $person->getId())->getStatus());
     }
 
+    /**
+     * 2026-12-11: Today counted every `new`/`invited` signup while the People tab it links to
+     * listed only those no account claims. Production showed "3 signups waiting" over an empty
+     * "Needs an account" tab. Both now read BetaSignupRepository::findAwaitingAccountIds.
+     */
+    public function testTodayAndThePeopleTabAgreeOnSignupsWaitingForAnAccount(): void
+    {
+        $repo = $this->em->getRepository(BetaSignup::class);
+        $id = (string) $this->signup->getId();
+        self::assertContains($id, $repo->findAwaitingAccountIds());
+        $tab = (string) $this->call('/admin/people?stage=awaiting', $this->admin)->getContent();
+        self::assertStringContainsString('People-Person@example.test', $tab);
+
+        // An account made outside register (the console) leaves the signup at `new`, unlinked.
+        $made = (new User())->setEmail('people-person@example.test')->setPassword('x');
+        $this->em->persist($made);
+        $this->em->flush();
+
+        self::assertNotContains($id, $repo->findAwaitingAccountIds());
+        $expected = $repo->countAwaitingAccount();
+        $today = (string) $this->call('/admin', $this->admin)->getContent();
+        $tab = (string) $this->call('/admin/people?stage=awaiting', $this->admin)->getContent();
+        self::assertStringNotContainsString('People-Person@example.test', $tab);
+        if ($expected === 0) {
+            self::assertStringNotContainsString('signups waiting for an account', $today);
+        } else {
+            self::assertMatchesRegularExpression('/<span class="n">' . $expected . '<\/span>\s*<span class="what">signups waiting for an account/', $today);
+        }
+    }
+
     public function testRawAccountRegisterStillRenders(): void
     {
         $response = $this->call('/admin/user', $this->admin);

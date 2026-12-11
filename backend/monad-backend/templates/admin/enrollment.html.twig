@@ -23,7 +23,7 @@
             {% endfor %}
         </select>
         <button type="submit" class="ui-btn">Set</button>
-        <span class="text-muted small">Only the state moves. Steps, timestamps and points stay as the app sent them. "Completed" needs a completion the server received.</span>
+        <span class="text-muted small">Only the state moves; steps and timestamps stay as the app sent them. "Completed" needs a completion the server received, and gives a run without an award the quest's points.</span>
     </form>
 
     {{ include('admin/_quarantine.html.twig', {

@@ -233,7 +233,12 @@ class LabSessionRepository extends ServiceEntityRepository
      */
     public function findRegister(array $filters = [], int $limit = 200): array
     {
+        // Fetch-joined: every list row reads its user, quest and enrollment, and the console polls
+        // this register (2026-12-11), so one query rather than one per row and relation.
         $qb = $this->createQueryBuilder('s')
+            ->leftJoin('s.user', 'u')->addSelect('u')
+            ->leftJoin('s.quest', 'q')->addSelect('q')
+            ->leftJoin('s.enrollment', 'e')->addSelect('e')
             ->orderBy('s.firstArtefactAt', 'DESC')
             ->setMaxResults($limit);
         if (!empty($filters['quest'])) {

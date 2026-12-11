@@ -1,3 +1,15 @@
+# The console (2026-12-11): the Vue SPA under /admin/console, built from assets/console/ with the
+# official Node image (only official images, by decision of 2026-10-22). Its output is code only;
+# the HTML shell is a Twig template behind the admin login, so nothing here needs runtime config.
+FROM node:22-bookworm-slim AS console
+WORKDIR /console
+COPY assets/console/package.json assets/console/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY assets/console/ ./
+# vite.config.ts writes to ../../public/console relative to this folder; build to /out instead.
+# The entry index.html is a build input only; the served shell is the Twig template.
+RUN npx vue-tsc --noEmit && npx vite build --outDir /out --emptyOutDir && rm /out/index.html
+
 # PHP-FPM from the Docker Official Image (https://hub.docker.com/_/php). The container speaks
 # FastCGI only; the host nginx is the HTTP server (roles/monad_api in monad-knowledge renders it):
 # a loopback HTTP listener on 127.0.0.1:8084 serves public/ from disk and passes everything else
@@ -8,7 +20,7 @@
 #
 # The PHP patch level is pinned. 8.3.36 is the first 8.3 release that fixes CVE-2026-109618 and
 # CVE-2026-109619 (php2shell); never go below it.
-FROM php:8.3.36-fpm-trixie
+FROM php:8.3.36-fpm-trixie AS app
 
 # Extensions, built with the official image's own tooling (docker-php-ext-*, pecl) rather than a
 # third-party installer:
@@ -108,6 +120,8 @@ COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-interaction --no-dev --no-scripts --no-autoloader --prefer-dist
 
 COPY . .
+# The console bundle, before the entrypoint exports public/ to the host nginx.
+COPY --from=console /out public/console
 
 # Symfony's runtime requires a .env file to exist even when every value comes from the process
 # environment — Dotenv throws on a missing path before the kernel boots. The real repository .env

@@ -9,6 +9,8 @@ use App\Entity\User;
 use App\Enum\BetaSignupStatus;
 use App\Enum\QuestEnrollmentStatus;
 use App\Enum\UserStatus;
+use App\Admin\PeopleDirectory;
+use App\Admin\PersonAccess;
 use App\Join\AccountProvisioner;
 use App\Join\InvitationDraft;
 use App\Repository\BetaSignupRepository;
@@ -45,15 +47,8 @@ final class PeopleController extends AbstractController
 {
     public const CSRF = 'people';
 
-    /** Stage => tab label, in tab order. `all` is added by the page. */
-    private const STAGES = [
-        'awaiting' => 'Needs an account',
-        'pending' => 'Waiting for approval',
-        'active' => 'Participants',
-        'guest' => 'Guests',
-        'operator' => 'Operators',
-        'closed' => 'Closed',
-    ];
+    /** Stage => tab label, in tab order. Owned by PeopleDirectory, which the console API reads too. */
+    private const STAGES = PeopleDirectory::STAGES;
 
     private const UUID = '[0-9a-fA-F-]{36}';
 
@@ -67,6 +62,7 @@ final class PeopleController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly AdminUrlGenerator $adminUrls,
         private readonly string $apiBaseUrl,
+        private readonly PeopleDirectory $directory,
     ) {
     }
 
@@ -188,22 +184,13 @@ final class PeopleController extends AbstractController
 
     /** Approve (active), hold (pending) or switch off (inactive) sign-in. */
     #[AdminRoute(path: '/people/{id}/access', name: 'people_access', options: ['methods' => ['POST'], 'requirements' => ['id' => self::UUID]])]
-    public function access(string $id, Request $request): RedirectResponse
+    public function access(string $id, Request $request, PersonAccess $access): RedirectResponse
     {
         $this->guardCsrf($request);
         $user = $this->user($id);
-        $to = UserStatus::tryFrom($request->request->getString('status'));
-        if (!in_array($to, [UserStatus::ACTIVE, UserStatus::PENDING, UserStatus::INACTIVE], true) || $user->isDeleted()) {
-            $this->addFlash('warning', 'That access change is not available for this account.');
-        } elseif ($user === $this->getUser()) {
-            $this->addFlash('danger', 'You cannot change the access of the account you are signed in as.');
-        } elseif ($user->getStatus() === $to) {
-            $this->addFlash('warning', sprintf('%s is already %s.', $user->getEmail(), $to->value));
-        } else {
-            $user->setStatus($to);
-            $this->em->flush();
-            $this->addFlash('success', sprintf('%s is now %s.', $user->getEmail(), $to->value));
-        }
+        $operator = $this->getUser();
+        $result = $access->change($user, UserStatus::tryFrom($request->request->getString('status')), $operator instanceof User ? $operator : null);
+        $this->addFlash($result['level'], $result['message']);
 
         $back = $request->request->getString('stage');
 
@@ -239,56 +226,7 @@ final class PeopleController extends AbstractController
      */
     private function rows(): array
     {
-        $signupsByUser = [];
-        $signupsByEmail = [];
-        $loose = [];
-        foreach ($this->signups->findByStatuses([], 10_000) as $s) {
-            $loose[(string) $s->getId()] = $s;
-            if ($s->getUser() !== null) {
-                $signupsByUser[(string) $s->getUser()->getId()] = $s;
-            }
-            $signupsByEmail[mb_strtolower($s->getEmail())] = $s;
-        }
-        $summary = $this->enrollments->summaryByUser();
-
-        $rows = [];
-        foreach ($this->users->findBy([], ['createdAt' => 'DESC'], 5_000) as $u) {
-            $key = (string) $u->getId();
-            $s = $signupsByUser[$key] ?? ($u->getEmail() !== null ? ($signupsByEmail[mb_strtolower($u->getEmail())] ?? null) : null);
-            if ($s !== null) {
-                unset($loose[(string) $s->getId()]);
-            }
-            $runs = $summary[$key] ?? null;
-            $rows[] = [
-                'stage' => match (true) {
-                    $u->isDeleted() || in_array($u->getStatus(), [UserStatus::INACTIVE, UserStatus::BANNED, UserStatus::DELETED], true) => 'closed',
-                    $u->getStatus() === UserStatus::PENDING => 'pending',
-                    $u->isSuperAdmin() => 'operator',
-                    // Event-pass guests (2026-12-09) get their own tab: an open day mints dozens
-                    // of anonymous rows that would bury the invited participants.
-                    $u->isGuest() => 'guest',
-                    default => 'active',
-                },
-                'user' => $u,
-                'signup' => $s,
-                'runs' => $runs,
-                'since' => $u->getCreatedAt() ?? new \DateTimeImmutable(),
-                'last_at' => $runs['last_at'] ?? null,
-            ];
-        }
-        foreach ($loose as $s) {
-            $rows[] = [
-                'stage' => in_array($s->getStatus(), [BetaSignupStatus::NEW, BetaSignupStatus::INVITED], true) ? 'awaiting' : 'closed',
-                'user' => null,
-                'signup' => $s,
-                'runs' => null,
-                'since' => $s->getCreatedAt(),
-                'last_at' => null,
-            ];
-        }
-        usort($rows, static fn (array $a, array $b) => $b['since'] <=> $a['since']);
-
-        return $rows;
+        return $this->directory->rows();
     }
 
     /**
@@ -299,23 +237,7 @@ final class PeopleController extends AbstractController
      */
     private static function questSummary(array $enrollments): array
     {
-        $out = [];
-        foreach ($enrollments as $e) {
-            $q = $e->getQuest();
-            $key = $q?->getId()?->toRfc4122() ?? '-';
-            $out[$key] ??= ['name' => $q?->getName() ?? 'Unknown quest', 'quest_id' => $q?->getId()?->toRfc4122(), 'runs' => 0, 'completed' => 0, 'open' => 0, 'ended' => 0, 'points' => 0.0, 'last' => $e->getCreatedAt()];
-            ++$out[$key]['runs'];
-            match ($e->getStatus()) {
-                QuestEnrollmentStatus::COMPLETED => ++$out[$key]['completed'],
-                QuestEnrollmentStatus::IN_PROGRESS => ++$out[$key]['open'],
-                default => ++$out[$key]['ended'],
-            };
-            if ($e->getStatus() === QuestEnrollmentStatus::COMPLETED) {
-                $out[$key]['points'] += $e->getPointsAwarded() ?? 0.0;
-            }
-        }
-
-        return array_values($out);
+        return PeopleDirectory::questSummary($enrollments);
     }
 
     /**
@@ -327,41 +249,12 @@ final class PeopleController extends AbstractController
      */
     private static function activity(User $user, ?BetaSignup $signup, array $enrollments, array $sessions): array
     {
-        $events = [];
-        $add = static function (?\DateTimeInterface $at, string $what, string $detail = '', ?array $href = null) use (&$events): void {
-            if ($at !== null) {
-                $events[] = ['at' => $at, 'what' => $what, 'detail' => $detail, 'href' => $href];
-            }
-        };
-        if ($signup !== null) {
-            $add($signup->getCreatedAt(), 'Signed up', 'beta form, ' . $signup->getPlatform()->value);
-            $add($signup->getInvitedAt(), 'Invited', $signup->getInvitedBy()?->getEmail() ?? '');
-            $add($signup->getRegisteredAt(), 'Signup linked to the account');
-        }
-        $add($user->getCreatedAt(), 'Account created');
-        foreach ($enrollments as $e) {
-            $run = ['route' => 'admin_enrollment', 'id' => (string) $e->getId()?->toRfc4122()];
-            $quest = $e->getQuest()?->getName() ?? 'Unknown quest';
-            $add($e->getCreatedAt(), 'Started a run', $quest . ($e->getDevice() !== null ? ' at ' . $e->getDevice()->getSlug() : ''), $run);
-            $add($e->getCompletionReceivedAt(), 'Completion received', $quest, $run);
-            $add($e->getQuarantinedAt(), 'Run quarantined', $quest, $run);
-        }
-        foreach ($sessions as $s) {
-            $add($s->getFirstArtefactAt(), 'Recording uploaded', $s->shortId() . ($s->isComplete() ? '' : ', no sidecar yet'), ['route' => 'admin_recording_session', 'id' => $s->getId()]);
-        }
-        usort($events, static fn (array $a, array $b) => $b['at'] <=> $a['at']);
-
-        return array_slice($events, 0, 300);
+        return PeopleDirectory::activity($user, $signup, $enrollments, $sessions);
     }
 
     private function signupFor(User $user): ?BetaSignup
     {
-        $linked = $this->signups->findOneBy(['user' => $user]);
-        if ($linked instanceof BetaSignup) {
-            return $linked;
-        }
-
-        return $user->getEmail() !== null ? $this->signups->findByEmail($user->getEmail()) : null;
+        return $this->directory->signupFor($user);
     }
 
     private function user(string $id): User

@@ -18,6 +18,10 @@ config/secrets/prod/prod.decrypt.private.php
 vendor/
 var/
 public/bundles/
+# The console bundle is built by the Dockerfile's `console` stage from assets/console/; a local
+# build or node_modules must never ride along.
+public/console/
+assets/console/node_modules/
 
 # Development and test only. composer dump-autoload runs --no-dev, so tests/ is never autoloaded.
 tests/

@@ -141,6 +141,17 @@ services:
         arguments:
             $apiBaseUrl: '%env(DEFAULT_URI)%'
 
+    # 2026-12-11 — the console (SPA at /admin/console) and its JSON API. Same zone as every other
+    # admin clock; same base URL for the privacy-policy link the invitation carries.
+    App\Controller\Admin\ConsoleApiController:
+        arguments:
+            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
+            $apiBaseUrl: '%env(DEFAULT_URI)%'
+
+    App\Controller\Admin\ConsoleController:
+        arguments:
+            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
+
     App\Command\BetaPurgeCommand:
         arguments:
             $retentionDays: '%env(int:MONAD_BETA_RETENTION_DAYS)%'

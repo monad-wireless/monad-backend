@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Console · MonadCount</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    {% if entry %}
+        {% for css in entry.css %}<link rel="stylesheet" href="{{ css }}">{% endfor %}
+        <script type="module" src="{{ entry.js }}" defer></script>
+    {% endif %}
+</head>
+<body>
+    <div id="console" data-base="{{ path('admin_console') }}" data-api="/admin/api" data-timezone="{{ timezone }}">
+        {% if not entry %}
+            <main style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem;">
+                <h1>The console is not built</h1>
+                <p>No <code>public/console/.vite/manifest.json</code>. Run <code>npm ci &amp;&amp; npm run build</code> in
+                   <code>assets/console/</code>, or build the image, whose <code>console</code> stage does it.</p>
+                <p><a href="{{ path('admin') }}">Open the classic admin</a></p>
+            </main>
+        {% endif %}
+    </div>
+</body>
+</html>

@@ -67,6 +67,11 @@ jobs:
           php bin/console debug:router --no-interaction | grep -q api_storage_session_upload
           php bin/console debug:router --no-interaction | grep -q api_lab_ground_truth_ingest
           php bin/console debug:router --no-interaction | grep -q api_lab_ground_truth_aggregate
+          php bin/console debug:router --no-interaction | grep -q admin_console
+          php bin/console debug:router --no-interaction | grep -q console_api_today
+
+  # The console SPA (assets/console, 2026-12-11) has no job of its own: the `smoke` job's
+  # `docker build` runs the Dockerfile's `console` stage, which type-checks and builds it.
 
   tests:
     name: Unit and integration tests

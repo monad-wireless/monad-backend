@@ -53,6 +53,8 @@ security:
             pattern: ^/admin
             lazy: true
             provider: app_user_provider
+            # Pages redirect to the login form; the console API (/admin/api/*) answers a JSON 401.
+            entry_point: App\Security\AdminEntryPoint
             form_login:
                 login_path: admin_login
                 check_path: admin_login
