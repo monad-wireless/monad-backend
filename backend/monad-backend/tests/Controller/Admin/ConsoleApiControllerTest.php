@@ -8,12 +8,14 @@ use App\Entity\BetaSignup;
 use App\Entity\User;
 use App\Enum\BetaAvailability;
 use App\Enum\BetaPlatform;
+use App\Enum\BetaSignupStatus;
 use App\Enum\UserRole;
 use App\Enum\UserStatus;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
@@ -52,8 +54,8 @@ final class ConsoleApiControllerTest extends KernelTestCase
         $response = $this->call('/admin/api/today', null);
         self::assertSame(401, $response->getStatusCode());
         self::assertSame('unauthenticated', json_decode((string) $response->getContent(), true)['error']);
-        // Pages keep their redirect.
-        self::assertSame(302, $this->call('/admin/people', null)->getStatusCode());
+        // Pages keep their redirect to the sign-in.
+        self::assertSame(302, $this->call('/admin/console/people', null)->getStatusCode());
     }
 
     public function testParticipantIsRefused(): void
@@ -70,6 +72,8 @@ final class ConsoleApiControllerTest extends KernelTestCase
         $signups = array_values(array_filter($today['attention'], static fn (array $a) => $a['key'] === 'signups'));
         self::assertCount(1, $signups);
         self::assertSame($people['counts']['awaiting'], $signups[0]['count']);
+        // The item opens the console tab it counts (a console path since the cut-over).
+        self::assertSame('/people?stage=awaiting', $signups[0]['href']);
         self::assertContains('console-person@example.test', array_map(
             static fn (array $r) => $r['signup']['email'] ?? null,
             array_filter($people['rows'], static fn (array $r) => $r['stage'] === 'awaiting'),
@@ -102,6 +106,44 @@ final class ConsoleApiControllerTest extends KernelTestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
         self::assertMatchesRegularExpression('/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/', $this->json($response)['password']);
+    }
+
+    /** Ported from the classic desk's test (2026-11-23): what the created account looks like. */
+    public function testCreateAccountMakesAnActiveBetaAccountAndRegistersTheSignup(): void
+    {
+        $signup = $this->em->getRepository(BetaSignup::class)->findByEmail('console-person@example.test');
+        $password = $this->json($this->call('/admin/api/people/signups/' . $signup->getId() . '/account', $this->admin, 'POST', [], 'tok'))['password'];
+
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'console-person@example.test']);
+        self::assertInstanceOf(User::class, $user);
+        self::assertSame(UserStatus::ACTIVE, $user->getStatus());
+        self::assertSame('beta', $user->getCohort());
+        self::assertTrue(static::getContainer()->get(UserPasswordHasherInterface::class)->isPasswordValid($user, $password));
+        self::assertStringNotContainsString($password, (string) $user->getPassword());
+        $signup = $this->em->find(BetaSignup::class, $signup->getId());
+        self::assertSame(BetaSignupStatus::REGISTERED, $signup->getStatus());
+        self::assertSame((string) $user->getId(), (string) $signup->getUser()?->getId());
+    }
+
+    public function testASecondClickCreatesNoSecondAccount(): void
+    {
+        $signup = $this->em->getRepository(BetaSignup::class)->findByEmail('console-person@example.test');
+        $url = '/admin/api/people/signups/' . $signup->getId() . '/account';
+        self::assertSame(200, $this->call($url, $this->admin, 'POST', [], 'tok')->getStatusCode());
+        self::assertSame(409, $this->call($url, $this->admin, 'POST', [], 'tok')->getStatusCode());
+        self::assertSame(1, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM users WHERE LOWER(email) = 'console-person@example.test'"));
+    }
+
+    public function testAPendingAppRegistrationIsReusedAndActivated(): void
+    {
+        $pending = (new User())->setEmail('console-person@example.test')->setPassword('x')->setStatus(UserStatus::PENDING);
+        $this->em->persist($pending);
+        $this->em->flush();
+        $signup = $this->em->getRepository(BetaSignup::class)->findByEmail('console-person@example.test');
+
+        self::assertSame(200, $this->call('/admin/api/people/signups/' . $signup->getId() . '/account', $this->admin, 'POST', [], 'tok')->getStatusCode());
+        self::assertSame(1, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM users WHERE LOWER(email) = 'console-person@example.test'"));
+        self::assertSame(UserStatus::ACTIVE, $this->em->find(User::class, $pending->getId())->getStatus());
     }
 
     public function testShellIsBehindTheLogin(): void

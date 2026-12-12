@@ -18,7 +18,6 @@ use App\Service\LabConfigService;
 use App\Service\S3Service;
 use App\Service\WalkFigureUrlSigner;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * The three reading pages of a run (IP-149): enrollment, recording session, handset. Shared by
@@ -37,7 +36,7 @@ final class RunPages
         private readonly WalkFigureUrlSigner $figures,
         private readonly LabConfigService $labConfig,
         private readonly S3Service $s3,
-        private readonly UrlGeneratorInterface $urls,
+        private readonly \App\Repository\RunNoteRepository $notes,
     ) {
     }
 
@@ -237,6 +236,7 @@ final class RunPages
             'data_path' => $e->getDataPath(),
             'realised_route' => $e->getRealisedSteps(),
             'quarantine' => self::quarantine($e),
+            'notes' => array_map(static fn ($n) => $n->toArray(), $this->notes->forRun($e)),
             'statuses' => array_map(static fn (QuestEnrollmentStatus $s) => $s->value, QuestEnrollmentStatus::cases()),
             'can_complete' => $e->getCompletionReceivedAt() !== null || $e->getStatus() === QuestEnrollmentStatus::COMPLETED,
             'timeline' => array_map(static function (array $row): array {
@@ -259,7 +259,6 @@ final class RunPages
             'handset_snapshot' => $this->descriptorBlocks($e->getHandsetSnapshot()),
             'sessions' => array_map(fn (LabSession $s) => $this->sessionRow($s) + ['figures' => $this->figuresFor($s)], $sessions),
             'scans' => array_map(self::scanRow(...), $this->scansFor(array_map(static fn (LabSession $s) => $s->getId(), $sessions))),
-            'classic' => $this->urls->generate('admin_enrollment', ['id' => $id]),
         ];
     }
 
@@ -317,9 +316,9 @@ final class RunPages
                 'reasons' => $r->getReasons(),
             ], $refs),
             'figures' => $this->figuresFor($s),
+            'notes' => array_map(static fn ($n) => $n->toArray(), $this->notes->forRecording($s)),
             'sidecar' => $this->sidecarBlocks($s->getSidecar()),
             'scans' => array_map(self::scanRow(...), $this->scansFor([$s->getId()])),
-            'classic' => $this->urls->generate('admin_recording_session', ['id' => $s->getId()]),
         ];
     }
 
@@ -355,7 +354,6 @@ final class RunPages
             ], $runs),
             'sessions' => array_map($this->sessionRow(...), $this->sessions->findBy(['handset' => $h], ['firstArtefactAt' => 'DESC'], 200)),
             'by_machine' => $this->handsets->countByMachine(),
-            'classic' => $this->urls->generate('admin_handset', ['id' => $h->getId()->toRfc4122()]),
         ];
     }
 

@@ -43,6 +43,7 @@ class LabTools
         private readonly Security $security,
         private readonly ValidatorInterface $validator,
         private readonly QuestRevisionWriter $revisions,
+        private readonly \App\Repository\RunNoteRepository $runNotes,
     ) {
     }
 
@@ -785,7 +786,7 @@ class LabTools
     {
         return ['markers' => array_map(static function (array $m): array {
             $m['svg_url'] = '/api/lab/markers/' . rawurlencode($m['value']) . '.svg';
-            $m['print_url'] = '/admin/lab/placements/print';
+            $m['print_url'] = '/admin/print/placements';
 
             return $m;
         }, $this->markers->markers())];
@@ -1179,7 +1180,8 @@ class LabTools
             . '(monad-knowledge lab_counting_runs / lab_reference_inspect). QUARANTINE: a run whose '
             . 'recording or whose enrollment an operator quarantined is out of the study and is left out '
             . 'by default; `quarantined_hidden` says how many. `include_quarantined: true` returns them '
-            . 'too, each with `quarantine` {at, reason, by: recording|enrollment}.',
+            . 'too, each with `quarantine` {at, reason, by: recording|enrollment}. NOTES: `notes` lists the '
+            . 'operator notes of the recording and of its run, newest first (lab_run_note adds one).',
     )]
     public function runs(?string $quest = null, ?string $since = null, int $limit = 100, bool $include_quarantined = false): array
     {
@@ -1232,6 +1234,18 @@ class LabTools
             default => null,
         };
 
+        // Operator notes (2026-12-11), one query: the recording's own and its run's, newest first.
+        $notes = $this->runNotes->grouped(
+            array_values(array_filter(array_column($rows, 'enrollment_id'))),
+            array_column($rows, 'id'),
+        );
+        $notesFor = static function (array $r) use ($notes): array {
+            $all = [...($notes[$r['id']] ?? []), ...($r['enrollment_id'] !== null ? ($notes[$r['enrollment_id']] ?? []) : [])];
+            usort($all, static fn (array $a, array $b) => strcmp($b['at'], $a['at']));
+
+            return $all;
+        };
+
         return [
             'quarantined_hidden' => $hidden,
             'runs' => array_map(static fn (array $r): array => [
@@ -1247,6 +1261,7 @@ class LabTools
                 'sealed' => (bool) $r['sealed'],
                 'sweep_receipts' => (int) $r['receipts'],
                 'quarantine' => $quarantine($r),
+                'notes' => $notesFor($r),
             ], $rows),
             'count' => count($rows),
         ];

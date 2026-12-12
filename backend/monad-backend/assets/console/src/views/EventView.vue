@@ -3,7 +3,7 @@
 // who is mid-step right now, and what went wrong. Refreshes every 10 s while visible.
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, auth } from '../api'
+import { api } from '../api'
 import { usePoll } from '../poll'
 import { duration, time } from '../format'
 import type { EventResponse } from '../types'
@@ -66,7 +66,7 @@ const recentCols: Column<Recent>[] = [
     </header>
 
     <div v-if="ev.data.value && ev.data.value.passes.length === 0" class="banner">
-      No access pass exists yet. Create one on the <a :href="auth.session?.links.passes">Access passes</a> page, then print its QR.
+      No access pass exists yet. Create one on the <RouterLink to="/passes">Access passes</RouterLink> page, then print its QR.
     </div>
 
     <div v-if="ev.data.value && ev.data.value.passes.length > 0" class="pass-picker" role="group" aria-label="Pass">

@@ -15,7 +15,6 @@ use App\Repository\NotificationDeliveryRepository;
 use App\Repository\QuestRepository;
 use App\Service\MarkerService;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * What Today reads, in one place, for the Twig page and the console API (2026-12-11).
@@ -33,7 +32,6 @@ final class TodayReport
         private readonly BetaSignupRepository $signups,
         private readonly GroundTruthConflictRepository $conflicts,
         private readonly NotificationDeliveryRepository $deliveries,
-        private readonly UrlGeneratorInterface $urls,
     ) {
     }
 
@@ -41,7 +39,7 @@ final class TodayReport
      * WHAT NEEDS A HUMAN.
      *
      * An item with a count of zero is ABSENT: a wall of green zeros trains a reader to skim. Each
-     * item names the legacy page that fixes it (`href`) and a stable `key` the console routes on.
+     * item names the console page that fixes it (`href`, a console path) and a stable `key`.
      * Nothing here writes. An unreachable metrics store contributes NO fleet row rather than a row
      * of zeros: "not reporting" and "could not ask" are two facts.
      *
@@ -61,36 +59,35 @@ final class TodayReport
         // scan a code nothing recognises.
         $add($items, 'markers', count($this->markers->driftReport()['mismatch']), 'bad',
             'marker values a live quest names that the placement mirror does not have',
-            $this->urls->generate('admin_lab_placements'));
+            '/lab?tab=placements');
 
         // The People tab's own rule, not a raw status count (see findAwaitingAccountIds).
         $add($items, 'signups', $this->signups->countAwaitingAccount(), 'warn',
             'signups waiting for an account',
-            $this->urls->generate('admin_people', ['stage' => 'awaiting']));
+            '/people?stage=awaiting');
 
         // Streams landed, metadata.json never did: an upload that stopped half way.
         $add($items, 'sidecars', $this->sessions->activitySince(null)['incomplete'], 'warn',
             'uploaded sessions with no sidecar',
-            $this->urls->generate('admin_runs'));
+            '/runs?tab=recordings&range=all');
 
         $add($items, 'conflicts', $this->conflicts->countSince($now->modify('-7 days')), 'bad',
             'ground-truth conflicts (E3) in the last seven days',
-            $this->urls->generate('admin_runs'));
+            '/lab?tab=ground-truth&range=7d');
 
         $add($items, 'closing', count($this->quests->findClosingBetween($now, $now->modify('+7 days'))), 'warn',
             'quests whose window closes within seven days',
-            $this->urls->generate('admin_lab_quests'));
+            '/quests');
 
         if (($fleet['reachable'] ?? false) === true) {
             $expected = (int) round((float) ($fleet['scalars']['nodes_expected'] ?? 0));
             $reporting = (int) round((float) ($fleet['scalars']['nodes_reporting'] ?? 0));
-            $add($items, 'fleet', max(0, $expected - $reporting), 'bad', 'fleet nodes not reporting',
-                $this->urls->generate('admin_lab'));
+            $add($items, 'fleet', max(0, $expected - $reporting), 'bad', 'fleet nodes not reporting', '/lab');
         }
 
         $add($items, 'pushes', $this->deliveries->countFailed(), 'bad',
             'notification pushes the worker could not deliver',
-            $this->urls->generate('admin_people_notifications'));
+            '/notifications');
 
         return $items;
     }

@@ -68,7 +68,6 @@ const machineCols: Column<M>[] = [
           <p class="lede">{{ h.platform }} <code>{{ h.machine ?? '—' }}</code> · OS {{ h.os ?? '—' }} · build {{ h.build ?? '—' }} ·
             first seen <When :at="h.first_seen" /> · last seen <When :at="h.last_seen" rel /></p>
         </div>
-        <div class="head-actions"><a class="btn ghost small" :href="h.classic">Classic page ↗</a></div>
       </header>
 
       <section class="panel">

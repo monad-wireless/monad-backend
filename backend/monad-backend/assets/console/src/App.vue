@@ -10,29 +10,24 @@ import { toasts, dismiss } from './toast'
 import { ago } from './format'
 import { now } from './tick'
 import CommandPalette from './components/CommandPalette.vue'
+import RangePicker from './components/RangePicker.vue'
+import { rangeParams } from './range'
 
 const route = useRoute()
 const palette = ref(false)
 const railOpen = ref(false)
-const links = computed(() => auth.session?.links ?? {})
 // A plain GET of the current console page while signed out: the firewall saves it as the target
 // and sends the browser to the login, which then returns here.
 const router = useRouter()
 const here = computed(() => router.resolve(route.fullPath).href)
 
-const nav = [
-  { to: '/', label: 'Today', exact: true },
-  { to: '/event', label: 'Event day' },
-  { to: '/people', label: 'People' },
-  { to: '/runs', label: 'Runs' },
+// Grouped by job: what is happening, what was recorded, what participants are given, the instrument.
+const nav: { head?: string; items: { to: string; label: string; exact?: boolean }[] }[] = [
+  { items: [{ to: '/', label: 'Today', exact: true }, { to: '/event', label: 'Event day' }] },
+  { head: 'Study', items: [{ to: '/runs', label: 'Runs' }, { to: '/people', label: 'People' }, { to: '/devices', label: 'Devices' }] },
+  { head: 'Content', items: [{ to: '/quests', label: 'Quests' }, { to: '/passes', label: 'Access passes' }, { to: '/notifications', label: 'Notifications' }] },
+  { head: 'Instrument', items: [{ to: '/lab', label: 'Lab' }, { to: '/settings', label: 'Settings' }] },
 ]
-const classic = computed(() => [
-  { href: links.value.quests, label: 'Quests' },
-  { href: links.value.passes, label: 'Access passes' },
-  { href: links.value.notifications, label: 'Notifications' },
-  { href: links.value.lab, label: 'Lab' },
-  { href: links.value.settings, label: 'Settings' },
-].filter((l) => l.href))
 
 function isActive(to: string, exact = false): boolean {
   return exact ? route.path === to : route.path === to || route.path.startsWith(to + '/')
@@ -55,14 +50,14 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform)
         <span class="word">MonadCount</span><span class="sub">lab console</span>
       </RouterLink>
       <nav aria-label="Sections">
-        <RouterLink v-for="n in nav" :key="n.to" :to="n.to" :class="{ on: isActive(n.to, n.exact) }"
-                    :aria-current="isActive(n.to, n.exact) ? 'page' : undefined" @click="railOpen = false">{{ n.label }}</RouterLink>
-        <div class="rail-head">Classic pages</div>
-        <a v-for="c in classic" :key="c.label" :href="c.href" class="classic">{{ c.label }} <span aria-hidden="true">↗</span></a>
+        <template v-for="g in nav" :key="g.head ?? 'top'">
+          <div v-if="g.head" class="rail-head">{{ g.head }}</div>
+          <RouterLink v-for="n in g.items" :key="n.to" :to="{ path: n.to, query: rangeParams }" :class="{ on: isActive(n.to, n.exact) }"
+                      :aria-current="isActive(n.to, n.exact) ? 'page' : undefined" @click="railOpen = false">{{ n.label }}</RouterLink>
+        </template>
       </nav>
       <div class="rail-foot">
         <span>Clock</span><strong>{{ auth.session?.timezone ?? '…' }}</strong>
-        <a v-if="auth.session" :href="auth.session.classic">Open classic admin</a>
         <a v-if="auth.session" class="mobile-only" :href="auth.session.logout">Sign out ({{ auth.session.user.email }})</a>
       </div>
     </aside>
@@ -73,6 +68,7 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform)
         <button class="search-trigger" type="button" @click="palette = true">
           <span>Go to or find…</span><kbd>{{ mac ? '⌘' : 'Ctrl' }} K</kbd>
         </button>
+        <RangePicker />
         <div class="top-right">
           <button v-if="liveState.active" type="button" class="live" :class="{ paused: !prefs.live, busy: liveState.refreshing }"
                   :title="prefs.live ? 'Auto-refresh is on. Click to pause.' : 'Auto-refresh is paused. Click to resume.'"

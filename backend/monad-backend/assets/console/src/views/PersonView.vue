@@ -11,6 +11,7 @@ import DataTable, { type Column } from '../components/DataTable.vue'
 import State from '../components/State.vue'
 import When from '../components/When.vue'
 import InvitationDialog from '../components/InvitationDialog.vue'
+import AccountEditor from '../components/AccountEditor.vue'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -18,6 +19,7 @@ const person = usePoll(() => api.get<PersonResponse>(`/people/${id.value}`), 30_
 const tab = ref<'runs' | 'quests' | 'activity' | 'recordings' | 'phones'>('runs')
 const busy = ref(false)
 const creds = ref<Credentials | null>(null)
+const editing = ref(false)
 
 async function setAccess(status: string): Promise<void> {
   busy.value = true
@@ -101,9 +103,12 @@ const u = computed(() => person.data.value?.user)
             </button>
             <button v-if="!u.guest" type="button" class="btn small" :disabled="busy" @click="resetPassword">New password + invitation</button>
           </template>
-          <a class="btn ghost small" :href="person.data.value.classic">Classic page ↗</a>
+          <button type="button" class="btn small" @click="editing = !editing">Edit account</button>
         </div>
       </header>
+
+      <AccountEditor v-if="editing" :id="u.id" :email="u.email" :name="u.name" :status="u.status" :operator="u.operator" :self="u.self"
+                     @changed="person.refresh()" @close="editing = false" />
 
       <div class="strip">
         <div class="tile"><span class="k">Runs</span><span class="v">{{ person.data.value.runs.length }}</span></div>

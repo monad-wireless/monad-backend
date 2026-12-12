@@ -1,9 +1,7 @@
-# Enable stateless CSRF protection for forms and logins/logouts
+# CSRF protection for the admin sign-in and sign-out (stateless token ids). The console's own
+# token id `console` is not listed, so it stays session-bound. Kept by hand since 2026-12-11:
+# the file came with the symfony/form recipe, and removing EasyAdmin removed symfony/form.
 framework:
-    form:
-        csrf_protection:
-            token_id: submit
-
     csrf_protection:
         stateless_token_ids:
             - submit

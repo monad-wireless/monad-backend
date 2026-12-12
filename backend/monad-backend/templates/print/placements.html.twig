@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Marker sheet · {{ floor }}</title>
+    <link rel="stylesheet" href="{{ asset('admin-placements.css') }}">
+    <style>
+        body { font-family: 'IBM Plex Sans', system-ui, sans-serif; margin: 24px; color: #231F20; background: #fff; }
+        .muted { color: #8A857F; font-size: 13px; } code { font-family: ui-monospace, Menlo, monospace; }
+        .btn { display: inline-block; padding: 6px 12px; border: 1px solid #C7C2B9; background: #fff; color: #231F20; text-decoration: none; font: 500 13px system-ui, sans-serif; cursor: pointer; }
+        .btn.primary { background: #00688C; border-color: #00688C; color: #fff; }
+        @media print { .no-print { display: none; } body { margin: 0; } }
+    </style>
+</head>
+<body>
+    {# The print sheet (IP-157 Phase 3). One figure per mirrored CARD: matched cards render the exact
+       string their live quest names, spare cards the portal's /m/<key> grammar. Standalone since the
+       classic admin was retired (2026-12-11): print output, not a console page. #}
+    <h1 class="no-print">Marker sheet · {{ floor }}</h1>
+    <p class="muted no-print">
+        One card per mirrored placement of kind <code>card</code> on <code>{{ floor }}</code> ({{ sheet|length }} of them;
+        nodes carry fleet labels, not markers). A card named by a live quest prints that quest's exact string; a spare card
+        prints <code>https://monad.dubec.dev/m/&lt;key&gt;</code>. Cut along the dashed line and tape at chest height.
+        {% if synced_at is null %}Never synced: run <code>{{ export_command }}</code> then <code>lab_placements_write</code>.
+        {% else %}Mirror synced {{ synced_at|clock }}.{% endif %}
+    </p>
+    <p class="no-print">
+        <button class="btn primary" onclick="window.print()">Print sheet</button>
+        <a class="btn" href="{{ path('admin_console', {path: 'lab/placements'}) }}?floor={{ floor|url_encode }}">Back to the board</a>
+    </p>
+    {% if sheet is empty %}
+        <p class="muted">No card is mirrored for <code>{{ floor }}</code>.</p>
+    {% else %}
+        <div class="marker-sheet">
+            {% for card in sheet %}
+                <figure class="marker">
+                    <img src="{{ path('admin_print_marker_svg', {value: card.value}) }}" alt="{{ card.value }}">
+                    <figcaption>
+                        <div class="marker-label">{{ card.key }}</div>
+                        <div class="marker-room {{ card.room is null ? 'no-room' : '' }}">{{ card.room ?? '— no room' }}</div>
+                        <div class="marker-payload">{{ card.value }}</div>
+                        <div class="marker-verdict">{{ card.verdict }}</div>
+                        {% if card.quests is not empty %}<div class="marker-quests">{{ card.quests|join(' · ') }}</div>{% endif %}
+                    </figcaption>
+                </figure>
+            {% endfor %}
+        </div>
+    {% endif %}
+</body>
+</html>

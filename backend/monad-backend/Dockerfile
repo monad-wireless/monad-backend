@@ -131,7 +131,7 @@ RUN printf 'APP_ENV=prod\nAPP_DEBUG=0\n' > .env
 
 RUN composer dump-autoload --optimize --no-dev --classmap-authoritative
 
-# Bundle assets (EasyAdmin's CSS/JS, API Platform's, NelmioApiDoc's) are installed by the
+# Bundle assets (NelmioApiDoc's) are installed by the
 # ENTRYPOINT, not here. `composer install` above runs --no-scripts so the auto-scripts hook never
 # fires, and /public/bundles/ is gitignored so the COPY brought nothing — but `assets:install` is
 # a console command, and booting the kernel needs the runtime configuration this stage does not

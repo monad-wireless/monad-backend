@@ -1,5 +1,5 @@
 /*
- * The console, on the house system of public/admin.css: paper, ink, signal cyan for "this is a
+ * The console, on the house system the classic admin.css defined (retired 2026-12-11): paper, ink, signal cyan for "this is a
  * measurement", stale ochre, fault brick, radius 0. Tables over cards, borders over shadows,
  * dense rows, sticky headers, row-click opens the record. Three hues; other states by form.
  * Fonts are the vendored copies under /fonts/ (no font host sees an operator's page load).
@@ -217,8 +217,58 @@ code.current { font-weight: 600; color: var(--signal-ink); }
 .figures img { width: 100%; height: auto; display: block; background: var(--paper-sunk); }
 .figures figcaption { font-size: 12px; color: var(--ink-70); margin-top: 6px; }
 .figures .missing { margin: 0; padding: 24px 12px; background: var(--stale-wash); color: var(--stale); font-size: 13px; }
+.note-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.note-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--rule); }
+.note-text { white-space: pre-wrap; word-break: break-word; }
+.note-meta { font-size: 12px; white-space: nowrap; }
+@media (max-width: 860px) { .note-list li { grid-template-columns: auto 1fr; } .note-meta { grid-column: 1 / -1; } }
 .recording-card { margin-bottom: 12px; }
 .recording-card h3 { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; }
+
+/* ── Range, charts, forms (phase 3) ──────────────────────────────────────────────────── */
+.range { position: relative; }
+.seg.compact { margin: 0; }
+.seg.compact button { padding: 4px 9px; font-size: 12px; }
+.range-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: grid; gap: 8px; padding: 12px; width: 280px; background: var(--surface); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+.range-pop label { display: grid; gap: 2px; font-size: 12px; color: var(--ink-70); }
+.range-pop input { padding: 5px 7px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink); font: 13px var(--font-sans); }
+.chart { margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--surface); }
+.chart figcaption { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.legend { display: inline-flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-70); margin-right: auto; }
+.legend .key { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 10px; height: 10px; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-svg .grid line { stroke: var(--rule); stroke-width: 1; }
+.chart-svg text { font: 10px var(--font-mono); fill: var(--ink-45); }
+.chart-svg .hit { fill: transparent; }
+.chart-svg .hit.on { fill: var(--signal-wash); }
+.chart-svg rect.fill-ok { fill: var(--signal-ink); } .chart-svg rect.fill-live { fill: var(--signal); } .chart-svg rect.fill-muted { fill: var(--ink-20); }
+.chart-svg rect.fill-bad { fill: var(--fault); } .chart-svg rect.fill-warn { fill: var(--stale); }
+.chart-tip { font: 12px var(--font-mono); color: var(--ink-45); margin: 4px 0 0; min-height: 18px; }
+.chart-tip.on { color: var(--ink); }
+.how-to { font-size: 12px; color: var(--ink-70); margin: 8px 0 0; }
+table.plain { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
+table.plain th, table.plain td { padding: 5px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+table.plain th { font: 500 12px var(--font-sans); color: var(--ink-45); text-transform: uppercase; letter-spacing: .04em; }
+table.plain .num { text-align: right; font-family: var(--font-mono); }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; }
+.form-grid .field { margin: 0; }
+.field.wide { grid-column: 1 / -1; }
+.field select, .field input[type="number"], .field input[type="date"], .field input[type="datetime-local"], .field input[type="text"], .field input[type="email"] { padding: 6px 8px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink); font: 13px var(--font-sans); width: 100%; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
+.errors { margin: 10px 0 0; padding: 8px 12px 8px 28px; background: var(--fault-wash); color: var(--fault); border-left: 3px solid var(--fault); font-size: 13px; }
+.code-area { width: 100%; font: 12px/1.45 var(--font-mono); padding: 8px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink); }
+.json-block { max-height: 70vh; overflow: auto; padding: 12px; border: 1px solid var(--rule); background: var(--surface); font: 12px/1.5 var(--font-mono); white-space: pre; }
+.steps-head { margin-top: 18px !important; }
+.step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.step { border: 1px solid var(--rule); border-left: 3px solid var(--signal); padding: 10px 12px; background: var(--paper); }
+.step-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.step-n { font: 600 13px var(--font-mono); color: var(--ink-45); min-width: 22px; }
+.step-name { flex: 1; padding: 5px 8px; border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink); font: 500 13px var(--font-sans); }
+.step-head select { padding: 5px 6px; border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink); font: 12px var(--font-mono); }
+.add-step { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; color: var(--ink-70); margin: 10px 0 0; }
+.node-form { margin-bottom: 14px; }
 
 /* ── Bars ─────────────────────────────────────────────────────────────────────────────── */
 .bars { margin: 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--surface); }

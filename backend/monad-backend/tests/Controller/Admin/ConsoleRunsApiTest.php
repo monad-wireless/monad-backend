@@ -112,45 +112,30 @@ final class ConsoleRunsApiTest extends KernelTestCase
         self::assertSame(404, $this->call('/admin/api/recordings/no-such-recording', $this->admin)->getStatusCode());
     }
 
-    /** The classic forms (RunQuarantineController) now call RunControl too; same routes, same redirects. */
-    public function testClassicFormsStillQuarantineReleaseAndChangeState(): void
+    /**
+     * Every console write on a run leaves a note in the same transaction (2026-12-11): quarantine,
+     * release and state carry the operator and source `console`; a free note is its own kind; a
+     * refused write leaves none.
+     */
+    public function testConsoleWritesLeaveTheirNoteHistory(): void
     {
-        $base = '/admin/runs/enrollments/' . $this->runId();
-        $q = $this->form($base . '/quarantine', ['reason' => 'classic form']);
-        self::assertSame(302, $q->getStatusCode());
-        self::assertStringEndsWith($base, (string) $q->headers->get('Location'));
-        self::assertSame('classic form', $this->db->fetchOne('SELECT quarantine_reason FROM quest_enrollments WHERE id = :id', ['id' => $this->runId()]));
+        $base = '/admin/api/runs/' . $this->runId();
+        self::assertSame(200, $this->call($base . '/quarantine', $this->admin, 'POST', ['reason' => 'demo account'], 'tok')->getStatusCode());
+        self::assertSame(200, $this->call($base . '/release', $this->admin, 'POST', ['note' => 'checked'], 'tok')->getStatusCode());
+        self::assertSame(200, $this->call($base . '/status', $this->admin, 'POST', ['status' => 'abandoned', 'note' => 'left early'], 'tok')->getStatusCode());
+        self::assertSame(200, $this->call($base . '/notes', $this->admin, 'POST', ['text' => 'phone was charging'], 'tok')->getStatusCode());
+        self::assertSame(409, $this->call($base . '/notes', $this->admin, 'POST', ['text' => '  '], 'tok')->getStatusCode());
+        self::assertSame(409, $this->call($base . '/release', $this->admin, 'POST', [], 'tok')->getStatusCode());
 
-        self::assertSame(302, $this->form($base . '/release', [])->getStatusCode());
-        self::assertNull($this->db->fetchOne('SELECT quarantine_reason FROM quest_enrollments WHERE id = :id', ['id' => $this->runId()]));
-
-        $s = $this->form($base . '/status', ['status' => 'abandoned', 'return' => 'person']);
-        self::assertStringContainsString('/admin/people/', (string) $s->headers->get('Location'));
-        self::assertSame('abandoned', $this->runStatus());
-
-        $rec = '/admin/runs/sessions/' . self::PREFIX . 'rec';
-        self::assertStringEndsWith($rec, (string) $this->form($rec . '/quarantine', ['reason' => 'classic recording'])->headers->get('Location'));
-        self::assertSame('classic recording', $this->db->fetchOne('SELECT quarantine_reason FROM lab_sessions WHERE id = :id', ['id' => self::PREFIX . 'rec']));
-
-        // A stale form token is refused and changes nothing.
-        self::assertSame(403, $this->form($base . '/quarantine', ['reason' => 'x'], 'wrong')->getStatusCode());
-        self::assertNull($this->db->fetchOne('SELECT quarantine_reason FROM quest_enrollments WHERE id = :id', ['id' => $this->runId()]));
-    }
-
-    /** @param array<string, string> $post */
-    private function form(string $uri, array $post, string $token = 'tok'): Response
-    {
-        $request = Request::create($uri, 'POST', $post + ['_token' => $token]);
-        $session = static::getContainer()->get('session.factory')->createSession();
-        $session->set('_security_admin', serialize(new UsernamePasswordToken($this->admin, 'admin', $this->admin->getRoles())));
-        $session->set('_csrf/run-quarantine', 'tok');
-        $session->save();
-        $request->cookies->set($session->getName(), $session->getId());
-        $response = static::$kernel->handle($request);
-        static::$kernel->terminate($request, $response);
-        $this->em->clear();
-
-        return $response;
+        $notes = $this->json($this->call($base, $this->admin))['notes'];
+        $kinds = array_column($notes, 'kind');
+        sort($kinds);
+        self::assertSame(['note', 'quarantine', 'release', 'state'], $kinds);
+        self::assertSame(['console'], array_values(array_unique(array_column($notes, 'source'))));
+        $byKind = array_column($notes, null, 'kind');
+        self::assertSame('demo account', $byKind['quarantine']['text']);
+        self::assertStringContainsString('checked', $byKind['release']['text']);
+        self::assertStringContainsString('left early', $byKind['state']['text']);
     }
 
     public function testRunQuarantineNeedsTheTokenAndAReasonAndTakesTheRecordingOut(): void
@@ -193,13 +178,6 @@ final class ConsoleRunsApiTest extends KernelTestCase
         self::assertSame(409, $this->call($url, $this->admin, 'POST', ['label' => str_repeat('x', 256)], 'tok')->getStatusCode());
         self::assertSame(200, $this->call($url, $this->admin, 'POST', ['label' => ''], 'tok')->getStatusCode());
         self::assertNull($this->db->fetchOne('SELECT label FROM handsets WHERE id = :id', ['id' => $this->handsetId]));
-    }
-
-    public function testClassicPagesStillRenderThroughTheSharedReadModel(): void
-    {
-        self::assertSame(200, $this->call('/admin/runs/enrollments/' . $this->runId(), $this->admin)->getStatusCode());
-        self::assertSame(200, $this->call('/admin/runs/sessions/' . self::PREFIX . 'rec', $this->admin)->getStatusCode());
-        self::assertSame(200, $this->call('/admin/runs/handsets/' . $this->handsetId, $this->admin)->getStatusCode());
     }
 
     private function runId(): string

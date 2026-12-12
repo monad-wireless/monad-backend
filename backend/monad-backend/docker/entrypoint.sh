@@ -37,7 +37,7 @@ if [ -n "${DATABASE_URL:-}" ]; then
     php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 fi
 
-# Bundle web assets — EasyAdmin's CSS/JS above all; without them /admin renders as unstyled HTML.
+# Bundle web assets (NelmioApiDoc's Swagger UI since EasyAdmin left on 2026-12-11).
 #
 # Here rather than in the image for the same reason as the cache below: `assets:install` is a
 # console command, so it boots the kernel, and the kernel needs DATABASE_URL and the rest of the
@@ -59,7 +59,7 @@ else
 fi
 
 # Publish public/ to the host. FPM executes PHP and nothing else, so the host nginx serves the
-# static files (bundles from assets:install above, admin.css, vendor/) from a directory it can
+# static files (bundles from assets:install above, console/, fonts/) from a directory it can
 # read. The deploy compose bind-mounts that directory here. Copied on every boot, after
 # assets:install, so an image update or a new bundle reaches the host with the container that
 # ships it. Old files are removed first: a file deleted from the image must stop being served.

@@ -14,9 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
- * The event-pass admin (2026-12-09) renders: list, new form, detail and the printable QR, and
- * the People desk shows guests on their own tab. EasyAdmin field configuration fails only at
- * render time, so these pages are loaded, not assumed.
+ * The event-pass print output (2026-12-09; under /admin/print since the console replaced the
+ * classic admin on 2026-12-11), the guests' People tab, and the cut-over itself: the sign-in
+ * page, `/admin` landing on the console, and old classic addresses redirecting to their page.
  */
 final class AccessPassAdminTest extends KernelTestCase
 {
@@ -47,30 +47,9 @@ final class AccessPassAdminTest extends KernelTestCase
         $this->em->close();
     }
 
-    public function testTheListShowsThePassAndItsGuestCount(): void
-    {
-        $response = $this->call('/admin/access-pass');
-
-        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
-        self::assertStringContainsString('Admin Test Day', (string) $response->getContent());
-    }
-
-    public function testTheNewFormRenders(): void
-    {
-        $response = $this->call('/admin/access-pass/new');
-
-        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
-    }
-
-    public function testTheDetailAndEditPagesRender(): void
-    {
-        self::assertSame(200, $this->call('/admin/access-pass/' . $this->pass->getId())->getStatusCode());
-        self::assertSame(200, $this->call('/admin/access-pass/' . $this->pass->getId() . '/edit')->getStatusCode());
-    }
-
     public function testTheQrPageCarriesTheJoinUrl(): void
     {
-        $response = $this->call('/admin/access-pass/' . $this->pass->getId() . '/qr');
+        $response = $this->call('/admin/print/passes/' . $this->pass->getCode() . '/qr');
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $html = (string) $response->getContent();
@@ -85,7 +64,7 @@ final class AccessPassAdminTest extends KernelTestCase
      */
     public function testThePosterIsOneA4SheetWithTheEventAndAQuietZone(): void
     {
-        $response = $this->call('/admin/access-pass/' . $this->pass->getId() . '/poster');
+        $response = $this->call('/admin/print/passes/' . $this->pass->getCode() . '/poster');
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
@@ -110,76 +89,95 @@ final class AccessPassAdminTest extends KernelTestCase
         $this->em->persist($pass);
         $this->em->flush();
 
-        $html = (string) $this->call('/admin/access-pass/' . $pass->getId() . '/poster')->getContent();
+        $html = (string) $this->call('/admin/print/passes/' . $pass->getCode() . '/poster')->getContent();
 
         self::assertStringContainsString('11. 12. 2026, 07:00 – 18:00', $html);
     }
 
+    public function testAnUnknownPassIsFourOhFour(): void
+    {
+        self::assertSame(404, $this->call('/admin/print/passes/test-admin-pass-nope/poster')->getStatusCode());
+    }
+
     public function testGuestsHaveTheirOwnPeopleTab(): void
     {
-        $html = (string) $this->call('/admin/people?stage=guest')->getContent();
+        $people = json_decode((string) $this->call('/admin/api/people')->getContent(), true);
+        $emails = array_map(static fn (array $r) => $r['user']['email'] ?? null,
+            array_filter($people['rows'], static fn (array $r) => $r['stage'] === 'guest'));
 
-        self::assertStringContainsString('guest-admintest@guest.monad.invalid', $html);
-        self::assertStringContainsString('Access Passes', $html);
+        self::assertContains('guest-admintest@guest.monad.invalid', $emails);
+        self::assertArrayHasKey('guest', $people['stages']);
     }
 
-    public function testTheSidebarHasAnAccessPassesEntry(): void
+    /** The console's own sign-in page: the four fields the firewall reads, and no EasyAdmin. */
+    public function testTheSignInPageCarriesTheFirewallFields(): void
     {
-        $html = (string) $this->call('/admin')->getContent();
+        $response = $this->call('/admin/login', 'GET', [], false);
 
-        self::assertMatchesRegularExpression('#href="[^"]*/admin/access-pass"[^>]*>.*?Access Passes#s', $html);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $html = (string) $response->getContent();
+        foreach (['name="_username"', 'name="_password"', 'name="_csrf_token"', 'name="_target_path"'] as $field) {
+            self::assertStringContainsString($field, $html);
+        }
+        self::assertStringNotContainsString('ea-', $html);
     }
 
-    /**
-     * The GUI path end to end: the new form, filled in Bratislava wall time, saves a pass whose
-     * instants are right (07:00 local = 06:00 UTC in December).
-     */
-    public function testAPassIsCreatedThroughTheForm(): void
+    public function testAdminLandsOnTheConsoleAndAnonymousIsSentToSignIn(): void
     {
-        $form = (string) $this->call('/admin/access-pass/new')->getContent();
-        self::assertSame(1, preg_match('/name="AccessPass\[_token\]"[^>]*value="([^"]+)"/', $form, $token), 'no CSRF token in the form');
-        self::assertSame(1, preg_match('/name="AccessPass\[code\]"[^>]*value="([^"]+)"/', $form, $code), 'no generated code in the form');
+        $landing = $this->call('/admin');
+        self::assertSame(302, $landing->getStatusCode());
+        self::assertSame('/admin/console/', $landing->headers->get('Location'));
 
-        $response = $this->call('/admin/access-pass/new', 'POST', [
-            'AccessPass' => [
-                'label' => 'Form Made Day',
-                'cohort' => 'test-form',
-                'validFrom' => '2026-12-11T07:00',
-                'validTo' => '2026-12-11T18:00',
-                'maxAccounts' => '300',
-                'code' => 'test-admin-pass-form-' . bin2hex(random_bytes(3)),
-                'note' => '',
-                '_token' => $token[1],
-            ],
-            'ea' => ['newForm' => ['btn' => 'saveAndReturn']],
-        ]);
+        $anonymous = $this->call('/admin/runs', 'GET', [], false);
+        self::assertSame(302, $anonymous->getStatusCode());
+        self::assertStringEndsWith('/admin/login', (string) $anonymous->headers->get('Location'));
+    }
 
-        self::assertSame(302, $response->getStatusCode(), (string) $response->getContent());
-        $pass = $this->em->getRepository(AccessPass::class)->findOneBy(['label' => 'Form Made Day']);
-        self::assertInstanceOf(AccessPass::class, $pass);
-        self::assertSame('2026-12-11T06:00:00+00:00', $pass->getValidFrom()->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM));
-        self::assertSame(300, $pass->getMaxAccounts());
-        self::assertStringStartsWith('test-admin-pass-form-', $pass->getCode());
-        self::assertNotEmpty($code[1]);
+    /** @return iterable<string, array{string, string}> */
+    public static function legacyAddresses(): iterable
+    {
+        $id = '0193f3a2-1111-7222-8333-944445555666';
+        yield 'run' => ["/admin/runs/enrollments/$id", "/admin/console/runs/$id"];
+        yield 'recording' => ['/admin/runs/sessions/abc-123', '/admin/console/recordings/abc-123'];
+        yield 'handset' => ["/admin/runs/handsets/$id", "/admin/console/handsets/$id"];
+        yield 'person' => ["/admin/people/$id", "/admin/console/people/$id"];
+        yield 'onboarding' => ['/admin/people/onboarding', '/admin/console/people?stage=awaiting'];
+        yield 'notification' => ["/admin/people/notifications/$id", "/admin/console/notifications/$id"];
+        yield 'passes' => ['/admin/access-pass', '/admin/console/passes'];
+        yield 'quests' => ['/admin/lab/quests', '/admin/console/quests'];
+        yield 'placements' => ['/admin/lab/placements', '/admin/console/lab?tab=placements'];
+        yield 'settings' => ['/admin/settings', '/admin/console/settings'];
+        yield 'unknown' => ['/admin/no-such-page', '/admin/console/'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('legacyAddresses')]
+    public function testAClassicAddressRedirectsToItsConsolePage(string $old, string $new): void
+    {
+        $response = $this->call($old);
+
+        self::assertSame(302, $response->getStatusCode(), $old);
+        self::assertSame($new, $response->headers->get('Location'), $old);
     }
 
     private ?string $sessionId = null;
 
     /** @param array<string, mixed> $post */
-    private function call(string $uri, string $method = 'GET', array $post = []): Response
+    private function call(string $uri, string $method = 'GET', array $post = [], bool $signedIn = true): Response
     {
         $request = Request::create($uri, $method, $post);
-        $factory = static::getContainer()->get('session.factory');
-        $session = $factory->createSession();
-        if ($this->sessionId !== null) {
-            $session->setId($this->sessionId);
-            $session->start();
-        } else {
-            $session->set('_security_admin', serialize(new UsernamePasswordToken($this->admin, 'admin', $this->admin->getRoles())));
-            $session->save();
-            $this->sessionId = $session->getId();
+        if ($signedIn) {
+            $factory = static::getContainer()->get('session.factory');
+            $session = $factory->createSession();
+            if ($this->sessionId !== null) {
+                $session->setId($this->sessionId);
+                $session->start();
+            } else {
+                $session->set('_security_admin', serialize(new UsernamePasswordToken($this->admin, 'admin', $this->admin->getRoles())));
+                $session->save();
+                $this->sessionId = $session->getId();
+            }
+            $request->cookies->set($session->getName(), $this->sessionId);
         }
-        $request->cookies->set($session->getName(), $this->sessionId);
         $response = static::$kernel->handle($request);
         static::$kernel->terminate($request, $response);
         $this->em->clear();

@@ -14,6 +14,7 @@ import When from '../components/When.vue'
 import FactBlocks from '../components/FactBlocks.vue'
 import WalkFigures from '../components/WalkFigures.vue'
 import StudyMembership from '../components/StudyMembership.vue'
+import RunNotes from '../components/RunNotes.vue'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -74,7 +75,6 @@ const scanCols: Column<ScanRow>[] = [
             · started <When :at="r.started_at" />
           </p>
         </div>
-        <div class="head-actions"><a class="btn ghost small" :href="r.classic">Classic page ↗</a></div>
       </header>
 
       <div class="strip">
@@ -100,6 +100,7 @@ const scanCols: Column<ScanRow>[] = [
         </section>
         <StudyMembership noun="run" :base="`/runs/${r.id}`" :quarantine="r.quarantine" @changed="run.refresh()" />
       </div>
+      <div class="section"><RunNotes :base="`/runs/${r.id}`" :notes="r.notes" @changed="run.refresh()" /></div>
 
       <section class="section">
         <h2>Steps, in the order this walker was asked</h2>

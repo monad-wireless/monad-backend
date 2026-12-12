@@ -81,34 +81,25 @@ final class ConsoleApiController extends AbstractController
             'user' => ['id' => (string) $me->getId(), 'name' => $me->getName(), 'email' => $me->getEmail()],
             'timezone' => $this->adminTimezone,
             'csrf' => $csrf->getToken(self::CSRF)->getValue(),
-            'classic' => $this->generateUrl('admin'),
             'logout' => $this->generateUrl('admin_logout'),
-            // Pages not yet in the console open their classic page. Named, so the menu cannot
-            // link to something that does not route.
-            'links' => [
-                'quests' => $this->generateUrl('admin_lab_quests'),
-                'passes' => $this->generateUrl('admin_access_pass_index'),
-                'notifications' => $this->generateUrl('admin_people_notifications'),
-                'lab' => $this->generateUrl('admin_lab'),
-                'settings' => $this->generateUrl('admin_settings'),
-                'runs' => $this->generateUrl('admin_runs'),
-                'placements' => $this->generateUrl('admin_lab_placements'),
-            ],
         ]);
     }
 
     // ── Today ────────────────────────────────────────────────────────────────────────────────
 
     #[Route('/today', name: 'today', methods: ['GET'])]
-    public function today(): JsonResponse
+    public function today(Request $request): JsonResponse
     {
         $now = new \DateTimeImmutable();
+        $range = \App\Admin\TimeRange::fromRequest($request, $this->adminTimezone);
         $live = $this->quests->findCurrentlyAvailable(true);
         $runs = $this->enrollments->countsForQuests($live, $now->setTime(0, 0));
-        $week = $this->enrollments->activitySince($now->modify('-7 days')) + $this->sessions->activitySince($now->modify('-7 days'));
+        // `week` keeps its name for the client; it is the activity in the selected range.
+        $week = $this->enrollments->activitySince($range->from, $range->to) + $this->sessions->activitySince($range->from, $range->to);
 
         return $this->json([
             'read_at' => $now->format(DATE_ATOM),
+            'range' => $range->toArray(),
             'attention' => $this->today->attention($now, $this->fleet->snapshot()),
             'live_quests' => array_map(fn ($q) => [
                 'id' => $q->getId()->toRfc4122(),
@@ -117,7 +108,7 @@ final class ConsoleApiController extends AbstractController
                 'closes' => self::iso($q->getAvailableTo()),
                 'runs_today' => (int) ($runs[$q->getId()->toRfc4122()]['today'] ?? 0),
                 'runs_total' => (int) ($runs[$q->getId()->toRfc4122()]['total'] ?? 0),
-                'classic' => $this->generateUrl('admin_lab_quests_edit', ['id' => $q->getId()]),
+                'to' => '/quests/' . rawurlencode((string) $q->getName()),
             ], $live),
             'recent' => array_map(fn (QuestEnrollment $e) => $this->enrollmentRow($e), $this->enrollments->findRecent(10)),
             'week' => self::plain($week),
@@ -179,7 +170,6 @@ final class ConsoleApiController extends AbstractController
                     'name' => $h->displayName(),
                     'platform' => $h->getPlatform(),
                     'last_seen' => self::iso($h->getLastSeenAt()),
-                    'classic' => $this->generateUrl('admin_handset', ['id' => $h->getId()->toRfc4122()]),
                 ];
             }
         }
@@ -200,8 +190,8 @@ final class ConsoleApiController extends AbstractController
                 'at' => self::iso($a['at']),
                 'what' => $a['what'],
                 'detail' => $a['detail'],
-                'classic' => $a['href'] !== null ? $this->generateUrl($a['href']['route'], ['id' => $a['href']['id']]) : null,
-                // The console page for the same record, now that runs and recordings have one.
+                // The console page for the record. PeopleDirectory names it by the old route
+                // name ('admin_enrollment', 'admin_recording_session'), kept as a plain tag.
                 'to' => match ($a['href']['route'] ?? null) {
                     'admin_enrollment' => '/runs/' . $a['href']['id'],
                     'admin_recording_session' => '/recordings/' . rawurlencode($a['href']['id']),
@@ -213,11 +203,9 @@ final class ConsoleApiController extends AbstractController
                 'short' => $s->shortId(),
                 'first_at' => self::iso($s->getFirstArtefactAt()),
                 'complete' => $s->isComplete(),
-                'classic' => $this->generateUrl('admin_recording_session', ['id' => $s->getId()]),
             ], $sessions),
             'handsets' => array_values($handsets),
             'access_statuses' => array_map(static fn (UserStatus $s) => $s->value, PersonAccess::ALLOWED),
-            'classic' => $this->generateUrl('admin_participant', ['id' => $id]),
         ]);
     }
 
@@ -273,15 +261,13 @@ final class ConsoleApiController extends AbstractController
     {
         $limit = max(10, min(2000, $request->query->getInt('limit', 500)));
         $now = new \DateTimeImmutable();
+        $range = \App\Admin\TimeRange::fromRequest($request, $this->adminTimezone);
 
         return $this->json([
             'read_at' => $now->format(DATE_ATOM),
-            'rows' => array_map(fn (QuestEnrollment $e) => $this->enrollmentRow($e), $this->enrollments->findRecent($limit)),
-            'windows' => [
-                '24h' => self::plain($this->enrollments->activitySince($now->modify('-1 day')) + $this->sessions->activitySince($now->modify('-1 day'))),
-                '7d' => self::plain($this->enrollments->activitySince($now->modify('-7 days')) + $this->sessions->activitySince($now->modify('-7 days'))),
-                'all' => self::plain($this->enrollments->activitySince(null) + $this->sessions->activitySince(null)),
-            ],
+            'range' => $range->toArray(),
+            'rows' => array_map(fn (QuestEnrollment $e) => $this->enrollmentRow($e), $this->enrollments->findRecent($limit, null, null, $range->from, $range->to)),
+            'activity' => self::plain($this->enrollments->activitySince($range->from, $range->to) + $this->sessions->activitySince($range->from, $range->to)),
             'statuses' => array_map(static fn (QuestEnrollmentStatus $s) => $s->value, QuestEnrollmentStatus::cases()),
             'limit' => $limit,
         ]);
@@ -300,7 +286,9 @@ final class ConsoleApiController extends AbstractController
     {
         $this->guardCsrf($request);
 
-        return $this->result($control->changeStatus($this->enrollment($id), QuestEnrollmentStatus::tryFrom((string) ($this->body($request)['status'] ?? ''))));
+        $body = $this->body($request);
+
+        return $this->result($control->changeStatus($this->enrollment($id), QuestEnrollmentStatus::tryFrom((string) ($body['status'] ?? '')), $this->operator(), 'console', isset($body['note']) ? (string) $body['note'] : null));
     }
 
     #[Route('/runs/{id}/quarantine', name: 'run_quarantine', methods: ['POST'], requirements: ['id' => self::UUID])]
@@ -308,7 +296,7 @@ final class ConsoleApiController extends AbstractController
     {
         $this->guardCsrf($request);
 
-        return $this->result($control->quarantineRun($this->enrollment($id), (string) ($this->body($request)['reason'] ?? '')));
+        return $this->result($control->quarantineRun($this->enrollment($id), (string) ($this->body($request)['reason'] ?? ''), $this->operator(), 'console'));
     }
 
     #[Route('/runs/{id}/release', name: 'run_release', methods: ['POST'], requirements: ['id' => self::UUID])]
@@ -316,7 +304,9 @@ final class ConsoleApiController extends AbstractController
     {
         $this->guardCsrf($request);
 
-        return $this->result($control->releaseRun($this->enrollment($id)));
+        $note = $this->body($request)['note'] ?? null;
+
+        return $this->result($control->releaseRun($this->enrollment($id), $this->operator(), 'console', $note !== null ? (string) $note : null));
     }
 
     /** The recording-session register, newest first. Filters are client-side, as every console list. */
@@ -324,9 +314,11 @@ final class ConsoleApiController extends AbstractController
     public function recordings(Request $request, RunPages $pages): JsonResponse
     {
         $limit = max(10, min(2000, $request->query->getInt('limit', 500)));
+        $range = \App\Admin\TimeRange::fromRequest($request, $this->adminTimezone);
 
         return $this->json([
-            'rows' => array_map($pages->sessionRow(...), $this->sessions->findRegister([], $limit)),
+            'range' => $range->toArray(),
+            'rows' => array_map($pages->sessionRow(...), $this->sessions->findRegister(['from' => $range->from, 'to' => $range->to], $limit)),
             'limit' => $limit,
         ]);
     }
@@ -342,7 +334,7 @@ final class ConsoleApiController extends AbstractController
     {
         $this->guardCsrf($request);
 
-        return $this->result($control->quarantineRecording($this->recordingSession($id)->getId(), (string) ($this->body($request)['reason'] ?? '')));
+        return $this->result($control->quarantineRecording($this->recordingSession($id)->getId(), (string) ($this->body($request)['reason'] ?? ''), $this->operator(), 'console'));
     }
 
     #[Route('/recordings/{id}/release', name: 'recording_release', methods: ['POST'], requirements: ['id' => '[A-Za-z0-9._-]{1,128}'])]
@@ -350,7 +342,25 @@ final class ConsoleApiController extends AbstractController
     {
         $this->guardCsrf($request);
 
-        return $this->result($control->releaseRecording($this->recordingSession($id)->getId()));
+        $note = $this->body($request)['note'] ?? null;
+
+        return $this->result($control->releaseRecording($this->recordingSession($id)->getId(), $this->operator(), 'console', $note !== null ? (string) $note : null));
+    }
+
+    #[Route('/runs/{id}/notes', name: 'run_note', methods: ['POST'], requirements: ['id' => self::UUID])]
+    public function runNote(string $id, Request $request, RunControl $control): JsonResponse
+    {
+        $this->guardCsrf($request);
+
+        return $this->result($control->noteRun($this->enrollment($id), (string) ($this->body($request)['text'] ?? ''), $this->operator(), 'console'));
+    }
+
+    #[Route('/recordings/{id}/notes', name: 'recording_note', methods: ['POST'], requirements: ['id' => '[A-Za-z0-9._-]{1,128}'])]
+    public function recordingNote(string $id, Request $request, RunControl $control): JsonResponse
+    {
+        $this->guardCsrf($request);
+
+        return $this->result($control->noteRecording($this->recordingSession($id)->getId(), (string) ($this->body($request)['text'] ?? ''), $this->operator(), 'console'));
     }
 
     #[Route('/handsets/{id}', name: 'handset', methods: ['GET'], requirements: ['id' => self::UUID])]
@@ -419,7 +429,7 @@ final class ConsoleApiController extends AbstractController
             'SELECT id::text AS id, name, audience FROM quests WHERE lower(name) LIKE :l ORDER BY name LIMIT 8',
             ['l' => $like],
         ) as $r) {
-            $results[] = ['kind' => 'quest', 'id' => $r['id'], 'title' => $r['name'], 'subtitle' => $r['audience'], 'href' => $this->generateUrl('admin_lab_quests_edit', ['id' => $r['id']])];
+            $results[] = ['kind' => 'quest', 'id' => $r['id'], 'title' => $r['name'], 'subtitle' => $r['audience'], 'to' => '/quests/' . rawurlencode((string) $r['name'])];
         }
         foreach ($this->db->fetchAllAssociative(
             'SELECT id::text AS id, label, code FROM access_passes WHERE lower(label) LIKE :l OR lower(code) LIKE :l ORDER BY valid_from DESC LIMIT 8',
@@ -489,7 +499,6 @@ final class ConsoleApiController extends AbstractController
             'points' => $e->getPointsAwarded(),
             'quarantined' => $e->getQuarantinedAt() !== null,
             'user' => $u !== null ? $this->userRef($u) : null,
-            'classic' => $this->generateUrl('admin_enrollment', ['id' => $id]),
         ];
     }
 

@@ -14,6 +14,7 @@ import When from '../components/When.vue'
 import FactBlocks from '../components/FactBlocks.vue'
 import WalkFigures from '../components/WalkFigures.vue'
 import StudyMembership from '../components/StudyMembership.vue'
+import RunNotes from '../components/RunNotes.vue'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -76,7 +77,6 @@ const SEAL_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { accepted: 'ok', verif
             uploaded <When :at="s.first_at" /> · <code>{{ s.id }}</code>
           </p>
         </div>
-        <div class="head-actions"><a class="btn ghost small" :href="s.classic">Classic page ↗</a></div>
       </header>
 
       <div class="strip">
@@ -97,6 +97,7 @@ const SEAL_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { accepted: 'ok', verif
         <StudyMembership noun="recording" :base="`/recordings/${encodeURIComponent(s.id)}`" :quarantine="s.quarantine"
                          :inherited="s.enrollment?.quarantine ?? null" @changed="rec.refresh()" />
       </div>
+      <div class="section"><RunNotes :base="`/recordings/${encodeURIComponent(s.id)}`" :notes="s.notes" @changed="rec.refresh()" /></div>
 
       <section class="section">
         <h2>Artefacts <small class="muted">download links are presigned for 15 minutes</small></h2>

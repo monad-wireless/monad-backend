@@ -2,7 +2,6 @@
 
 namespace App\Controller\Admin;
 
-use EasyCorp\Bundle\EasyAdminBundle\Security\Permission;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,29 +24,18 @@ class SecurityController extends AbstractController
     #[Route('/admin/login', name: 'admin_login')]
     public function login(AuthenticationUtils $authenticationUtils, Request $request): Response
     {
-        return $this->render('@EasyAdmin/page/login.html.twig', [
+        // Own template since EasyAdmin was removed (2026-12-11). No "forgot password" link: there is
+        // no reset flow, and an operator locked out is recovered with app:user:create --promote
+        // from the container. No remember-me: a long-lived cookie on a management surface is an
+        // unattended-laptop foothold.
+        return $this->render('security/login.html.twig', [
             'error' => $authenticationUtils->getLastAuthenticationError(),
             'last_username' => $authenticationUtils->getLastUsername(),
-
-            // No translation_domain: there is no translations/ directory, and the labels below
-            // are passed as literal strings, so the template's default domain is fine.
-            'favicon_path' => '/favicon.ico',
-            'page_title' => 'MonadCount',
-            'csrf_token_intention' => 'authenticate',
             // The page the firewall saved when it sent the browser here (2026-12-11), so a console
             // page whose session expired is where sign-in returns. A fixed '/admin' here used to
             // override that and every sign-in landed on Today. Only an admin page qualifies: never
             // the JSON API, never another host.
             'target_path' => $this->returnPath($request),
-            'username_label' => 'Email',
-            'password_label' => 'Password',
-            // No "forgot password" link: there is no reset flow, and an operator locked out is
-            // recovered with app:user:create --promote from the container, which is also the only
-            // path that cannot be triggered by someone who merely knows an address.
-            'forgot_password_enabled' => false,
-            // Deliberately off. A long-lived cookie on a management surface buys a few seconds of
-            // convenience for an operator and an unattended-laptop foothold for everyone else.
-            'remember_me_enabled' => false,
         ]);
     }
 

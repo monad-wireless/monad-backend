@@ -13,7 +13,7 @@
 mcp:
     app: 'monad-lab'
     version: '1.0.0'
-    description: 'Lab content authoring for MonadCount: quests, scan markers, session tallies, event access passes.'
+    description: 'Lab content authoring for MonadCount: quests, scan markers, session tallies, event access passes, run state, quarantine and run notes.'
     instructions: |
         This server authors the content of a running measurement lab.
 
@@ -71,6 +71,12 @@ mcp:
            symptom is a gap in the trajectory rather than an error. Do not combine
            features.broadcast with ble_advertise steps — a block-bracketing quest is correct
            only while its on-air interval equals its labelled one.
+
+        Runs (2026-12-11): lab_run_read, lab_run_status, lab_run_quarantine, lab_run_release,
+        lab_run_note and lab_run_notes make the same writes as the admin console, through the
+        same rules. A run is an enrollment_id; a recording is a recording_session_id from
+        lab_runs. Every change appends an operator note under the MCP account; notes are
+        append-only. Only the state moves: what a phone recorded never changes.
 
     client_transports:
         http: true

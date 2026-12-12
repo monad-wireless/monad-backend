@@ -309,7 +309,7 @@ class AccessPassTools
             // [] = every public quest.
             'quests' => array_values(array_map(static fn (Quest $q): string => $q->getName(), $pass->getQuests()->toArray())),
             'qr_url' => AccessPassCode::url($pass->getCode()),
-            'admin_url' => '/admin/access-pass/' . $pass->getId() . '/qr',
+            'admin_url' => '/admin/print/passes/' . $pass->getCode() . '/qr',
             'timezone' => $zone->getName(),
         ];
     }

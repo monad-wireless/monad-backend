@@ -4,6 +4,7 @@
 // shell shows a sign-in banner instead of a broken page. Nothing sensitive is cached here;
 // a generated password lives only in the component that received it.
 import { reactive } from 'vue'
+import { withRange } from './range'
 
 const root = document.getElementById('console')!
 export const config = {
@@ -16,9 +17,7 @@ export interface Session {
   user: { id: string; name: string | null; email: string }
   timezone: string
   csrf: string
-  classic: string
   logout: string
-  links: Record<string, string>
 }
 
 export const auth = reactive<{ session: Session | null; expired: boolean }>({ session: null, expired: false })
@@ -60,6 +59,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
+  /** GET with the console's time range appended (see range.ts). */
+  ranged: <T>(path: string) => request<T>('GET', withRange(path)),
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
 }
 

@@ -54,6 +54,23 @@ async function setAccess(r: PeopleRow, status: 'active' | 'pending' | 'inactive'
   } finally { busy.value = null }
 }
 
+// Signup actions: decline (the applicant is told nothing), notes, withdraw (scrubs e-mail, name
+// and notes in place; the dates stay).
+async function signup(r: PeopleRow, action: 'decline' | 'withdraw' | 'notes'): Promise<void> {
+  if (!r.signup) return
+  let body: Record<string, string> = {}
+  if (action === 'notes') {
+    const notes = window.prompt(`Notes for ${r.signup.email}`, r.signup.notes ?? '')
+    if (notes === null) return
+    body = { notes }
+  } else if (!window.confirm(action === 'decline' ? `Decline ${r.signup.email}? They are told nothing.` : `Withdraw ${r.signup.email}? E-mail, name and notes are scrubbed; this cannot be undone.`)) return
+  try {
+    const res = await api.post<Result>(`/signups/${r.signup.id}/${action}`, body)
+    toast(res.level, res.message)
+    await people.refresh()
+  } catch (e) { toast('warning', e instanceof Error ? e.message : String(e)) }
+}
+
 const who = (r: PeopleRow) => r.user?.name || r.signup?.name || r.user?.email || r.signup?.email || '—'
 const email = (r: PeopleRow) => r.user?.email ?? r.signup?.email ?? ''
 const cols: Column<PeopleRow>[] = [
@@ -72,7 +89,8 @@ const cols: Column<PeopleRow>[] = [
   <div class="page">
     <header class="page-head">
       <h1>People</h1>
-      <p class="lede">Accounts and beta signups in one list. <strong>Create account</strong> makes an active account and shows the invitation once.</p>
+      <p class="lede">Accounts and beta signups in one list. <strong>Create account</strong> makes an active account and shows the invitation once.
+        <a class="more" href="/admin/print/signups.csv">Download signups (CSV)</a></p>
     </header>
 
     <nav class="tabs" aria-label="Stages" v-if="people.data.value">
@@ -107,6 +125,11 @@ const cols: Column<PeopleRow>[] = [
           <button v-if="row.stage === 'awaiting'" class="btn primary small" type="button" :disabled="busy === row.key" @click="createAccount(row)">
             {{ busy === row.key ? 'Creating…' : 'Create account' }}
           </button>
+          <template v-if="row.signup && !row.user && row.signup.status !== 'withdrawn'">
+            <button v-if="row.signup.status === 'new' || row.signup.status === 'invited'" class="btn small" type="button" @click="signup(row, 'decline')">Decline</button>
+            <button class="btn small" type="button" @click="signup(row, 'notes')">Notes</button>
+            <button class="btn ghost small" type="button" @click="signup(row, 'withdraw')">Withdraw</button>
+          </template>
           <template v-if="row.stage === 'pending'">
             <button class="btn primary small" type="button" :disabled="busy === row.key" @click="setAccess(row, 'active')">Approve</button>
             <button class="btn small" type="button" :disabled="busy === row.key" @click="setAccess(row, 'inactive')">Switch off</button>

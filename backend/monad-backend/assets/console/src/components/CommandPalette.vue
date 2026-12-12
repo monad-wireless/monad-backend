@@ -16,7 +16,6 @@ const cursor = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 
 const pages = computed<Hit[]>(() => {
-  const l = auth.session?.links ?? {}
   return [
     { kind: 'page', id: 'today', title: 'Today', to: '/' },
     { kind: 'page', id: 'event', title: 'Event day', to: '/event' },
@@ -25,13 +24,19 @@ const pages = computed<Hit[]>(() => {
     { kind: 'page', id: 'guests', title: 'People · Guests', to: '/people?stage=guest' },
     { kind: 'page', id: 'runs', title: 'Runs', to: '/runs' },
     { kind: 'page', id: 'recordings', title: 'Runs · Recordings', to: '/runs?tab=recordings' },
-    { kind: 'classic', id: 'quests', title: 'Quests (classic)', href: l.quests },
-    { kind: 'classic', id: 'passes', title: 'Access passes (classic)', href: l.passes },
-    { kind: 'classic', id: 'notifications', title: 'Notifications (classic)', href: l.notifications },
-    { kind: 'classic', id: 'lab', title: 'Lab (classic)', href: l.lab },
-    { kind: 'classic', id: 'placements', title: 'Placements (classic)', href: l.placements },
-    { kind: 'classic', id: 'settings', title: 'Settings (classic)', href: l.settings },
-  ].filter((p) => p.to || p.href)
+    { kind: 'page', id: 'devices', title: 'Devices · Phones', to: '/devices' },
+    { kind: 'page', id: 'nodes', title: 'Devices · Nodes', to: '/devices?tab=nodes' },
+    { kind: 'page', id: 'quests', title: 'Quests', to: '/quests' },
+    { kind: 'page', id: 'quest-new', title: 'Quests · New quest', to: '/quests/new' },
+    { kind: 'page', id: 'passes', title: 'Access passes', to: '/passes' },
+    { kind: 'page', id: 'notifications', title: 'Notifications', to: '/notifications' },
+    { kind: 'page', id: 'fleet', title: 'Lab · Fleet', to: '/lab' },
+    { kind: 'page', id: 'arming', title: 'Lab · Arming', to: '/lab?tab=arming' },
+    { kind: 'page', id: 'placements', title: 'Lab · Placements', to: '/lab?tab=placements' },
+    { kind: 'page', id: 'ground-truth', title: 'Lab · Ground truth', to: '/lab?tab=ground-truth' },
+    { kind: 'page', id: 'bundle', title: 'Lab · Lab bundle', to: '/lab?tab=bundle' },
+    { kind: 'page', id: 'settings', title: 'Settings', to: '/settings' },
+  ]
 })
 
 const hits = computed<Hit[]>(() => {

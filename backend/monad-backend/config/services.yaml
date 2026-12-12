@@ -113,19 +113,6 @@ services:
         arguments:
             $timezone: '%env(MONAD_ADMIN_TIMEZONE)%'
 
-    # IP-157 Phase 8 — Settings prints the zone as a FACT rather than leaving the reader to
-    # infer it from an abbreviation on a row. Same variable the filter converts with, so the
-    # page and the timestamps cannot disagree about which clock the interface is on.
-    App\Controller\Admin\SettingsController:
-        arguments:
-            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
-
-    # The same zone reaches EasyAdmin's own date formatting through configureCrud(), so a CRUD
-    # column and a reading page cannot print two different instants for one row.
-    App\Controller\Admin\DashboardController:
-        arguments:
-            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
-
     # IP-157 — the beta signup page and its retention. The window is one number read in three
     # places (the consent sentence on /join, the contact-data note under it, and the purge), so
     # the three cannot disagree. DEFAULT_URI is the API's own base (https://api.monad.dubec.dev in
@@ -136,17 +123,20 @@ services:
             $apiBaseUrl: '%env(DEFAULT_URI)%'
             $publicSiteUrl: '%env(MONAD_PUBLIC_SITE_URL)%'
 
-    # The people desk writes the privacy-policy link into each invitation it prepares.
-    App\Controller\Admin\PeopleController:
-        arguments:
-            $apiBaseUrl: '%env(DEFAULT_URI)%'
-
     # 2026-12-11 — the console (SPA at /admin/console) and its JSON API. Same zone as every other
     # admin clock; same base URL for the privacy-policy link the invitation carries.
     App\Controller\Admin\ConsoleApiController:
         arguments:
             $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
             $apiBaseUrl: '%env(DEFAULT_URI)%'
+
+    App\Controller\Admin\ConsoleAdminController:
+        arguments:
+            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
+
+    App\Controller\Admin\PrintController:
+        arguments:
+            $adminTimezone: '%env(MONAD_ADMIN_TIMEZONE)%'
 
     App\Controller\Admin\ConsoleController:
         arguments:

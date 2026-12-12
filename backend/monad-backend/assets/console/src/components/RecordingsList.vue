@@ -11,7 +11,7 @@ import State from './State.vue'
 import When from './When.vue'
 
 const limit = ref(500)
-const recs = usePoll(() => api.get<{ rows: SessionRow[]; limit: number }>(`/recordings?limit=${limit.value}`), 30_000)
+const recs = usePoll(() => api.ranged<{ rows: SessionRow[]; limit: number }>(`/recordings?limit=${limit.value}`), 30_000)
 
 const cols: Column<SessionRow>[] = [
   { key: 'first_at', label: 'Uploaded' },

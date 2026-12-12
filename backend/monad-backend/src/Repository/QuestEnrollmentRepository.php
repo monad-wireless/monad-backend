@@ -365,13 +365,17 @@ class QuestEnrollmentRepository extends ServiceEntityRepository
      *
      * @return array{started: int, completed: int, abandoned: int, failed: int, in_progress: int}
      */
-    public function activitySince(?\DateTimeImmutable $since): array
+    public function activitySince(?\DateTimeImmutable $since, ?\DateTimeImmutable $until = null): array
     {
         $qb = $this->createQueryBuilder('e')
             ->select('e.status AS status, COUNT(e.id) AS n')
             ->groupBy('e.status');
         if ($since !== null) {
             $qb->andWhere('e.createdAt >= :since')->setParameter('since', $since);
+        }
+        // Half-open [since, until), the console's TimeRange.
+        if ($until !== null) {
+            $qb->andWhere('e.createdAt < :until')->setParameter('until', $until);
         }
         $out = ['started' => 0, 'completed' => 0, 'abandoned' => 0, 'failed' => 0, 'in_progress' => 0];
         foreach ($qb->getQuery()->getArrayResult() as $row) {
@@ -426,7 +430,7 @@ class QuestEnrollmentRepository extends ServiceEntityRepository
      *
      * @return list<QuestEnrollment>
      */
-    public function findRecent(int $limit = 10, ?User $user = null, ?Handset $handset = null): array
+    public function findRecent(int $limit = 10, ?User $user = null, ?Handset $handset = null, ?\DateTimeImmutable $from = null, ?\DateTimeImmutable $to = null, ?\App\Entity\Device $device = null): array
     {
         $qb = $this->createQueryBuilder('e')
             ->leftJoin('e.quest', 'q')->addSelect('q')
@@ -440,6 +444,15 @@ class QuestEnrollmentRepository extends ServiceEntityRepository
         }
         if ($handset !== null) {
             $qb->andWhere('e.handset = :handset')->setParameter('handset', $handset);
+        }
+        if ($device !== null) {
+            $qb->andWhere('e.device = :device')->setParameter('device', $device);
+        }
+        if ($from !== null) {
+            $qb->andWhere('e.createdAt >= :from')->setParameter('from', $from);
+        }
+        if ($to !== null) {
+            $qb->andWhere('e.createdAt < :to')->setParameter('to', $to);
         }
 
         return $qb->getQuery()->getResult();

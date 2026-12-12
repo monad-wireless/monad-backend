@@ -2,20 +2,21 @@
 // TODAY: what needs a human, then what is running, then what just happened. Totals last.
 // Postgres reads every 20 s; the fleet strip (Mimir, cached server-side) every 60 s.
 import { computed } from 'vue'
-import { api, auth } from '../api'
+import { api } from '../api'
 import { usePoll } from '../poll'
 import { bytes, duration } from '../format'
-import type { FleetResponse, Run, TodayResponse } from '../types'
+import type { FleetResponse, Run, StatsResponse, TodayResponse } from '../types'
+import TimelineChart from '../components/TimelineChart.vue'
+import { RUN_SERIES } from '../charts'
+import { rangeLabel } from '../range'
 import DataTable, { type Column } from '../components/DataTable.vue'
 import State from '../components/State.vue'
 import When from '../components/When.vue'
 import Bars from '../components/Bars.vue'
 
-const today = usePoll(() => api.get<TodayResponse>('/today'), 20_000)
+const today = usePoll(() => api.ranged<TodayResponse>('/today'), 20_000)
+const stats = usePoll(() => api.ranged<StatsResponse>('/stats'), 60_000, { live: false })
 const fleet = usePoll(() => api.get<FleetResponse>('/fleet'), 60_000, { live: false })
-
-// Attention items open the console page that fixes them when one exists.
-const IN_APP: Record<string, string> = { signups: '/people?stage=awaiting' }
 
 type Live = TodayResponse['live_quests'][number]
 const questCols: Column<Live>[] = [
@@ -60,14 +61,9 @@ const outcome = computed(() => week.value ? [
       <h2>Needs attention</h2>
       <div v-if="!today.data.value" class="attention"><div class="skeleton-line" /></div>
       <div v-else class="attention">
-        <template v-for="a in today.data.value.attention" :key="a.key">
-          <RouterLink v-if="IN_APP[a.key]" :to="IN_APP[a.key]" class="attention-item" :class="`a-${a.state}`">
-            <span class="n">{{ a.count }}</span><span class="what">{{ a.text }}</span><span class="go">→</span>
-          </RouterLink>
-          <a v-else :href="a.href" class="attention-item" :class="`a-${a.state}`">
-            <span class="n">{{ a.count }}</span><span class="what">{{ a.text }}</span><span class="go">↗</span>
-          </a>
-        </template>
+        <RouterLink v-for="a in today.data.value.attention" :key="a.key" :to="a.href" class="attention-item" :class="`a-${a.state}`">
+          <span class="n">{{ a.count }}</span><span class="what">{{ a.text }}</span><span class="go">→</span>
+        </RouterLink>
         <div v-if="today.data.value.attention.length === 0" class="clear">Nothing needs attention.</div>
       </div>
     </section>
@@ -83,18 +79,18 @@ const outcome = computed(() => week.value ? [
           </span>
         </div>
         <template v-if="week">
-          <div class="tile"><span class="k">Runs, 7 d</span><span class="v">{{ week.started }}</span></div>
-          <div class="tile"><span class="k">Completed, 7 d</span><span class="v">{{ week.completed }}</span></div>
-          <div class="tile"><span class="k">Uploaded, 7 d</span><span class="v">{{ week.sessions }} · {{ bytes(week.bytes) }}</span></div>
-          <div class="tile" :class="{ warn: week.incomplete > 0 }"><span class="k">Without sidecar, 7 d</span><span class="v">{{ week.incomplete }}</span></div>
+          <div class="tile"><span class="k">Runs · {{ rangeLabel }}</span><span class="v">{{ week.started }}</span></div>
+          <div class="tile"><span class="k">Completed · {{ rangeLabel }}</span><span class="v">{{ week.completed }}</span></div>
+          <div class="tile"><span class="k">Uploaded · {{ rangeLabel }}</span><span class="v">{{ week.sessions }} · {{ bytes(week.bytes) }}</span></div>
+          <div class="tile" :class="{ warn: week.incomplete > 0 }"><span class="k">Without sidecar · {{ rangeLabel }}</span><span class="v">{{ week.incomplete }}</span></div>
         </template>
       </div>
     </section>
 
     <section class="section">
-      <h2>Live quests <a v-if="auth.session" class="more" :href="auth.session.links.quests">All quests ↗</a></h2>
+      <h2>Live quests <RouterLink class="more" to="/quests">All quests →</RouterLink></h2>
       <DataTable :rows="today.data.value?.live_quests ?? []" :columns="questCols" :row-key="(r) => r.id"
-                 :row-href="(r) => r.classic" label="quests" :loading="today.loading.value"
+                 :row-to="(r) => r.to" label="quests" :loading="today.loading.value"
                  empty="No quest is open right now. A quest becomes live when its window opens.">
         <template #cell-audience="{ row }"><State :value="row.audience" :tone="row.audience === 'operator' ? 'muted' : 'ok'" /></template>
         <template #cell-closes="{ row }"><span v-if="!row.closes" class="state state-muted">never closes</span><When v-else :at="row.closes" /></template>
@@ -120,10 +116,15 @@ const outcome = computed(() => week.value ? [
         </DataTable>
       </section>
       <section class="section">
-        <h2>Run outcomes, last 7 days</h2>
+        <h2>Run outcomes · {{ rangeLabel }}</h2>
         <Bars v-if="week" title="Runs by outcome" :items="outcome" />
       </section>
     </div>
+
+    <section class="section" v-if="stats.data.value">
+      <TimelineChart title="Runs started" :bucket="stats.data.value.timeline.bucket" :rows="stats.data.value.timeline.series"
+                     :series="RUN_SERIES" unit="runs" />
+    </section>
 
     <section class="section" v-if="today.data.value">
       <h2>Totals</h2>

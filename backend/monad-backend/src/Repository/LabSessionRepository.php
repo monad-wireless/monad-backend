@@ -250,6 +250,12 @@ class LabSessionRepository extends ServiceEntityRepository
         if (!empty($filters['participant'])) {
             $qb->andWhere('s.participantId = :participant')->setParameter('participant', $filters['participant']);
         }
+        if (($filters['from'] ?? null) instanceof \DateTimeImmutable) {
+            $qb->andWhere('s.firstArtefactAt >= :from')->setParameter('from', $filters['from']);
+        }
+        if (($filters['to'] ?? null) instanceof \DateTimeImmutable) {
+            $qb->andWhere('s.firstArtefactAt < :to')->setParameter('to', $filters['to']);
+        }
         if (array_key_exists('complete', $filters) && $filters['complete'] !== null) {
             $qb->andWhere($filters['complete'] ? 's.completedAt IS NOT NULL' : 's.completedAt IS NULL');
         }
@@ -309,7 +315,7 @@ class LabSessionRepository extends ServiceEntityRepository
      *
      * @return array{sessions: int, bytes: int, incomplete: int}
      */
-    public function activitySince(?\DateTimeImmutable $since): array
+    public function activitySince(?\DateTimeImmutable $since, ?\DateTimeImmutable $until = null): array
     {
         // Two statements rather than `:since IS NULL OR …`: PostgreSQL cannot type a parameter
         // that is only ever compared with NULL, and fails the prepare with "indeterminate datatype".
@@ -320,9 +326,18 @@ class LabSessionRepository extends ServiceEntityRepository
               FROM lab_sessions s
             SQL;
         $params = [];
+        $where = [];
         if ($since !== null) {
-            $sql .= ' WHERE s.first_artefact_at >= :since';
+            $where[] = 's.first_artefact_at >= :since';
             $params['since'] = $since->format('Y-m-d H:i:s');
+        }
+        // Half-open [since, until), the console's TimeRange.
+        if ($until !== null) {
+            $where[] = 's.first_artefact_at < :until';
+            $params['until'] = $until->format('Y-m-d H:i:s');
+        }
+        if ($where !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
         }
         $row = $this->getEntityManager()->getConnection()->fetchAssociative($sql, $params) ?: [];
 
