@@ -43,7 +43,7 @@ const cols: Column<Delivery>[] = [
         <div>
           <h1>{{ n.data.value.title }}</h1>
           <p class="lede"><State :value="n.data.value.sent_at ? 'sent' : 'scheduled'" :tone="n.data.value.sent_at ? 'ok' : 'warn'" />
-            {{ n.data.value.type.replace('_', ' ') }} · {{ n.data.value.audience }} · by {{ n.data.value.author }} ·
+            {{ n.data.value.type.replace('_', ' ') }} · {{ n.data.value.audience }} · by {{ n.data.value.author ?? 'the server' }} ·
             <When :at="n.data.value.sent_at ?? n.data.value.scheduled_for" /></p>
         </div>
         <div class="head-actions"><button v-if="!n.data.value.sent_at" class="btn small" type="button" @click="cancel">Cancel</button></div>

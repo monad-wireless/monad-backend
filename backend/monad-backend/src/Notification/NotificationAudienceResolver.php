@@ -73,6 +73,7 @@ final class NotificationAudienceResolver
         return match ($type) {
             NotificationType::GENERAL => $user->isNotifyGeneral(),
             NotificationType::QUEST_CALLOUT => $user->isNotifyCallouts(),
+            NotificationType::ADMIN_ALERT => $user->isNotifyAdminAlerts(),
         };
     }
 

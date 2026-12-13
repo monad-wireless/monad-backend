@@ -36,6 +36,7 @@ final class FcmPayloadTest extends TestCase
         self::assertSame(['title' => 'Corridor walk is open now', 'body' => 'Corridor walk is open now — could you run it?'], $payload['notification']);
         self::assertSame([
             'notification_id' => self::NOTIFICATION_ID,
+            'type' => 'quest_callout',
             'quest_id' => self::QUEST_ID,
             'deep_link' => 'https://monad.dubec.dev/d/monad03',
         ], $payload['data']);
@@ -52,10 +53,20 @@ final class FcmPayloadTest extends TestCase
 
         $payload = (new FcmPayloadBuilder())->build($message, 'tok-b')->jsonSerialize();
 
-        self::assertSame(['notification_id' => self::NOTIFICATION_ID], $payload['data']);
+        self::assertSame(['notification_id' => self::NOTIFICATION_ID, 'type' => 'general'], $payload['data']);
         self::assertSame('messages', $payload['android']['notification']['channel_id']);
         self::assertSame('Lab night', $payload['notification']['title']);
         self::assertSame('tok-b', $payload['token']);
+    }
+
+    public function testAdminAlertNamesItsTypeAndUsesTheMessagesChannel(): void
+    {
+        $message = new PushMessage(self::NOTIFICATION_ID, NotificationType::ADMIN_ALERT, 'An account waits for approval', 'Open Approvals.', null, null, ['tok-c']);
+
+        $payload = (new FcmPayloadBuilder())->build($message, 'tok-c')->jsonSerialize();
+
+        self::assertSame(['notification_id' => self::NOTIFICATION_ID, 'type' => 'admin_alert'], $payload['data']);
+        self::assertSame('messages', $payload['android']['notification']['channel_id']);
     }
 
     public function testOneCloudMessagePerTokenSharesTheContent(): void

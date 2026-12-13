@@ -265,7 +265,7 @@ final class ConsoleAdminController extends AbstractController
     {
         $type = NotificationType::tryFrom($request->query->getString('type'));
         $aud = NotificationAudience::tryFrom($request->query->getString('audience'));
-        if ($type === null || $aud === null) {
+        if ($type === null || !$type->isComposable() || $aud === null) {
             return $this->json(['error' => 'type must be general|quest_callout and audience all|beta|operators'], 400);
         }
 

@@ -213,16 +213,30 @@ final class MeNotificationsTest extends NotificationDbTestCase
     {
         $get = $this->call('GET', '/api/me/notification-preferences');
         self::assertSame(Response::HTTP_OK, $get->getStatusCode());
-        self::assertSame(['notify_general' => true, 'notify_callouts' => false], self::body($get), 'defaults: general on, callouts off');
+        self::assertSame(['notify_general' => true, 'notify_callouts' => false, 'notify_admin_alerts' => true], self::body($get), 'defaults: general on, callouts off, admin alerts on');
 
         $put = $this->call('PUT', '/api/me/notification-preferences', ['notify_general' => false, 'notify_callouts' => true]);
         self::assertSame(Response::HTTP_OK, $put->getStatusCode());
-        self::assertSame(['notify_general' => false, 'notify_callouts' => true], self::body($put), 'the PUT answers with the same shape');
-        self::assertSame(['notify_general' => false, 'notify_callouts' => true], self::body($this->call('GET', '/api/me/notification-preferences')));
+        self::assertSame(['notify_general' => false, 'notify_callouts' => true, 'notify_admin_alerts' => true], self::body($put), 'the PUT answers with the same shape');
+        self::assertSame(['notify_general' => false, 'notify_callouts' => true, 'notify_admin_alerts' => true], self::body($this->call('GET', '/api/me/notification-preferences')));
 
         $fresh = $this->em->getRepository(User::class)->find($this->me->getId());
         self::assertFalse($fresh->isNotifyGeneral());
         self::assertTrue($fresh->isNotifyCallouts());
+    }
+
+    public function testAdminAlertOptInIsOptionalOnPutAndKeptWhenAbsent(): void
+    {
+        $put = $this->call('PUT', '/api/me/notification-preferences', ['notify_general' => true, 'notify_callouts' => false, 'notify_admin_alerts' => false]);
+        self::assertSame(Response::HTTP_OK, $put->getStatusCode());
+        self::assertFalse(self::body($put)['notify_admin_alerts']);
+
+        // An app build before 2026-12-13 sends two keys; the stored choice must survive it.
+        $old = $this->call('PUT', '/api/me/notification-preferences', ['notify_general' => false, 'notify_callouts' => false]);
+        self::assertFalse(self::body($old)['notify_admin_alerts']);
+
+        $bad = $this->call('PUT', '/api/me/notification-preferences', ['notify_general' => true, 'notify_callouts' => false, 'notify_admin_alerts' => 'yes']);
+        self::assertSame('VALIDATION_113', self::body($bad)['code']);
     }
 
     public function testPreferencesMustBeTwoBooleans(): void
@@ -233,6 +247,6 @@ final class MeNotificationsTest extends NotificationDbTestCase
 
         $r = $this->call('PUT', '/api/me/notification-preferences', ['notify_general' => true]);
         self::assertSame('VALIDATION_113', self::body($r)['code']);
-        self::assertSame(['notify_general' => true, 'notify_callouts' => false], self::body($this->call('GET', '/api/me/notification-preferences')), 'nothing changed');
+        self::assertSame(['notify_general' => true, 'notify_callouts' => false, 'notify_admin_alerts' => true], self::body($this->call('GET', '/api/me/notification-preferences')), 'nothing changed');
     }
 }

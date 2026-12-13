@@ -228,6 +228,7 @@ class MeNotificationsController extends AbstractController
             properties: [
                 new OA\Property(property: 'notify_general', type: 'boolean'),
                 new OA\Property(property: 'notify_callouts', type: 'boolean'),
+                new OA\Property(property: 'notify_admin_alerts', type: 'boolean', description: 'Operators only: push when an account or signup waits for approval. Default on.'),
             ]
         )
     )]
@@ -252,6 +253,7 @@ class MeNotificationsController extends AbstractController
             properties: [
                 new OA\Property(property: 'notify_general', type: 'boolean'),
                 new OA\Property(property: 'notify_callouts', type: 'boolean'),
+                new OA\Property(property: 'notify_admin_alerts', type: 'boolean', description: 'Optional. Absent keeps the stored value.'),
             ]
         )
     )]
@@ -274,11 +276,14 @@ class MeNotificationsController extends AbstractController
 
         $general = $data['notify_general'] ?? null;
         $callouts = $data['notify_callouts'] ?? null;
-        if (!is_bool($general) || !is_bool($callouts)) {
+        // Optional (2026-12-13): app builds before the admin alert send only the first two keys,
+        // and their PUT must not reset the operator's choice.
+        $adminAlerts = array_key_exists('notify_admin_alerts', $data) ? $data['notify_admin_alerts'] : $user->isNotifyAdminAlerts();
+        if (!is_bool($general) || !is_bool($callouts) || !is_bool($adminAlerts)) {
             throw new ValidationException(ErrorCode::VALIDATION_PREFERENCES_MALFORMED);
         }
 
-        $user->setNotifyGeneral($general)->setNotifyCallouts($callouts);
+        $user->setNotifyGeneral($general)->setNotifyCallouts($callouts)->setNotifyAdminAlerts($adminAlerts);
         $this->entityManager->flush();
 
         return $this->json(self::preferences($user));
@@ -308,12 +313,14 @@ class MeNotificationsController extends AbstractController
         return $data;
     }
 
-    /** @return array{notify_general: bool, notify_callouts: bool} */
+    /** @return array{notify_general: bool, notify_callouts: bool, notify_admin_alerts: bool} */
     private static function preferences(User $user): array
     {
         return [
             'notify_general' => $user->isNotifyGeneral(),
             'notify_callouts' => $user->isNotifyCallouts(),
+            // Meaningful for operators only; the app shows the toggle only to them.
+            'notify_admin_alerts' => $user->isNotifyAdminAlerts(),
         ];
     }
 

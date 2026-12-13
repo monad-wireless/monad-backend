@@ -71,8 +71,8 @@ class Notification
     private ?\DateTimeImmutable $expiresAt = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(name: 'created_by_id', nullable: false)]
-    private User $createdBy;
+    #[ORM\JoinColumn(name: 'created_by_id', nullable: true)]
+    private ?User $createdBy;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIMETZ_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -82,7 +82,7 @@ class Notification
         string $title,
         string $body,
         NotificationAudience $audience,
-        User $createdBy,
+        ?User $createdBy,
         ?\DateTimeImmutable $now = null,
     ) {
         $this->id = Uuid::v4();
@@ -195,7 +195,8 @@ class Notification
         return $this;
     }
 
-    public function getCreatedBy(): User
+    /** Null for a notification the server sent by itself (`admin_alert`, 2026-12-13). */
+    public function getCreatedBy(): ?User
     {
         return $this->createdBy;
     }

@@ -9,6 +9,7 @@ use App\Exception\AuthException;
 use App\Exception\SystemException;
 use App\Exception\ValidationException;
 use App\Join\BetaSignupLinker;
+use App\Notification\AdminAlerts;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -79,6 +80,7 @@ class AuthController extends AbstractController
         ValidatorInterface $validator,
         JWTTokenManagerInterface $jwtManager,
         BetaSignupLinker $betaSignups,
+        AdminAlerts $adminAlerts,
     ): JsonResponse {
         $data = json_decode($request->getContent(), true);
 
@@ -144,25 +146,8 @@ class AuthController extends AbstractController
             }
             $entityManager->flush();
 
-            if ($user->getStatus() === UserStatus::PENDING) {
-                // 202 and no token: the account exists, and it is not yet usable.
-                return $this->json([
-                    'email' => $user->getEmail(),
-                    'name' => $user->getName(),
-                    'token' => null,
-                    'status' => $user->getStatus()->value,
-                ], Response::HTTP_ACCEPTED);
-            }
-
             // Generate JWT token for immediate login
-            $token = $jwtManager->create($user);
-
-            return $this->json([
-                'email' => $user->getEmail(),
-                'name' => $user->getName(),
-                'token' => $token,
-                'status' => $user->getStatus()->value,
-            ], Response::HTTP_CREATED);
+            $token = $user->getStatus() === UserStatus::PENDING ? null : $jwtManager->create($user);
         } catch (\Exception $e) {
             // Check if it's a duplicate email error
             if (str_contains($e->getMessage(), 'Duplicate entry') || str_contains($e->getMessage(), 'unique constraint')) {
@@ -171,6 +156,27 @@ class AuthController extends AbstractController
 
             throw new SystemException(ErrorCode::SYSTEM_INTERNAL_ERROR);
         }
+
+        if ($token === null) {
+            // 2026-12-13: tell the operators. Outside the catch above on purpose: the account is
+            // stored, AdminAlerts never throws, and a failed alert must not answer 500.
+            $adminAlerts->accountPending();
+
+            // 202 and no token: the account exists, and it is not yet usable.
+            return $this->json([
+                'email' => $user->getEmail(),
+                'name' => $user->getName(),
+                'token' => null,
+                'status' => $user->getStatus()->value,
+            ], Response::HTTP_ACCEPTED);
+        }
+
+        return $this->json([
+            'email' => $user->getEmail(),
+            'name' => $user->getName(),
+            'token' => $token,
+            'status' => $user->getStatus()->value,
+        ], Response::HTTP_CREATED);
     }
 
     #[Route('/api/auth/login', name: 'api_login', methods: ['POST'])]

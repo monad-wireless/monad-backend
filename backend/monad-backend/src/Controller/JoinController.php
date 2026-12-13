@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\BetaSignup;
 use App\Join\JoinConsent;
 use App\Join\JoinSubmission;
+use App\Notification\AdminAlerts;
 use App\Repository\BetaSignupRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -38,6 +39,7 @@ final class JoinController extends AbstractController
         private readonly int $retentionDays,
         private readonly string $apiBaseUrl,
         private readonly string $publicSiteUrl,
+        private readonly AdminAlerts $adminAlerts,
     ) {
     }
 
@@ -93,7 +95,11 @@ final class JoinController extends AbstractController
         } catch (UniqueConstraintViolationException) {
             // Two submissions of one address raced past the lookup above; the index on
             // lower(email) held, and the applicant sees the same page either way.
+            return $this->done();
         }
+        // 2026-12-13: a new signup waits for an operator. Only after a stored row, so the
+        // honeypot, a duplicate and a lost race never ring the operator's phone.
+        $this->adminAlerts->signupReceived();
 
         return $this->done();
     }

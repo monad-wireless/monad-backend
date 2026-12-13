@@ -64,6 +64,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(name: 'notify_callouts', type: 'boolean', options: ['default' => false])]
     private bool $notifyCallouts = false;
 
+    /**
+     * 2026-12-13. Push for `admin_alert` (an account or signup waits for an operator). Read only
+     * for operators, because nobody else is in that audience. On by default: the operator asked
+     * for these alerts, and turning off general messages must not turn them off.
+     */
+    #[ORM\Column(name: 'notify_admin_alerts', type: 'boolean', options: ['default' => true])]
+    private bool $notifyAdminAlerts = true;
+
     /** `beta` when the account registered against a beta_signups row, else NULL (IP-157). */
     #[ORM\Column(length: 16, nullable: true)]
     private ?string $cohort = null;
@@ -337,6 +345,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setNotifyCallouts(bool $notifyCallouts): static
     {
         $this->notifyCallouts = $notifyCallouts;
+
+        return $this;
+    }
+
+    public function isNotifyAdminAlerts(): bool
+    {
+        return $this->notifyAdminAlerts;
+    }
+
+    public function setNotifyAdminAlerts(bool $notifyAdminAlerts): static
+    {
+        $this->notifyAdminAlerts = $notifyAdminAlerts;
 
         return $this;
     }

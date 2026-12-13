@@ -47,7 +47,8 @@ final class NotificationDraft
         $errors = [];
 
         $type = NotificationType::tryFrom((string) ($in['type'] ?? ''));
-        if ($type === null) {
+        if ($type === null || !$type->isComposable()) {
+            $type = null;
             $errors[] = 'type: choose a general message or a quest callout.';
         }
         $audience = NotificationAudience::tryFrom((string) ($in['audience'] ?? ''));
