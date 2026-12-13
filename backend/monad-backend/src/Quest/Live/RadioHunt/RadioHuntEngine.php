@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Quest\Live\RadioHunt;
 
+use App\Quest\Live\Guidance\Fingerprints;
 use App\Quest\Live\Guidance\Guide;
 use App\Quest\Live\Guidance\Hint;
 use App\Quest\Live\Guidance\NoGuide;
@@ -14,6 +15,7 @@ use App\Quest\Live\LiveContext;
 use App\Quest\Live\LiveEngine;
 use App\Quest\Live\LiveEvent;
 use App\Quest\Live\LiveView;
+use App\Quest\Live\Signal\FingerprintStore;
 use App\Quest\Live\Signal\SignalSource;
 use App\Quest\Live\TargetAllocator;
 use App\Quest\QuestPreflight;
@@ -31,6 +33,9 @@ use Random\Randomizer;
  *
  * Everything that was shown is logged (`hint`), with the estimate behind it, so a guidance trial
  * can be read afterwards. A missing signal is said as such and is never drawn as cold.
+ *
+ * A completed hold is also a stop: its median RSSI per node is stored (`fingerprint`), and the
+ * position arm matches later players against the stored stops of the floor (`Guidance\Fingerprints`).
  */
 final class RadioHuntEngine implements LiveEngine
 {
@@ -41,14 +46,19 @@ final class RadioHuntEngine implements LiveEngine
     /** @var \WeakMap<LiveContext, array<string, array{0: float, 1: float}>> positions read once per sync */
     private \WeakMap $positions;
 
+    /** @var \WeakMap<LiveContext, Fingerprints> stored stops read once per sync */
+    private \WeakMap $stops;
+
     public function __construct(
         private readonly SignalSource $signals,
         private readonly TargetAllocator $allocator,
         private readonly LabPlacementRepository $placements,
+        private readonly FingerprintStore $fingerprints,
         private ?Randomizer $random = null,
     ) {
         $this->random ??= new Randomizer();
         $this->positions = new \WeakMap();
+        $this->stops = new \WeakMap();
     }
 
     public function key(): string
@@ -237,12 +247,39 @@ final class RadioHuntEngine implements LiveEngine
     {
         $seconds = $event->data['seconds'] ?? null;
         $state['rounds'][array_key_last($state['rounds'])]['held_seconds'] = is_int($seconds) ? $seconds : null;
+        $this->learn($state, is_int($seconds) ? $seconds : null, $context);
         if (self::options($context)['count_question'] === null) {
             return $this->nextTarget($state, $context);
         }
         $state['phase'] = 'ask';
 
         return $state;
+    }
+
+    /**
+     * Store the hold as a stop at its card: the median per node over the held seconds, which end at
+     * the newest reading. Fewer than four nodes cannot be matched later, so such a hold is logged
+     * and not stored.
+     *
+     * @param array<string, mixed> $state
+     */
+    private function learn(array $state, ?int $seconds, LiveContext $context): void
+    {
+        if ($context->subject === null) {
+            return;
+        }
+        $options = self::options($context);
+        $window = (float) ($seconds !== null && $seconds > 0 ? $seconds : $options['dwell_seconds']);
+        $medians = [];
+        foreach ($this->signals->nodeMedians($context->subject, $context->now, $window, (float) $options['max_age_seconds']) as $m) {
+            $medians[strtolower($m['node'])] = $m['rssi'];
+        }
+        $stored = count($medians) >= Fingerprints::MIN_COMMON_NODES;
+        if ($stored) {
+            $this->fingerprints->add((string) $options['floor'], (string) $state['target'], $medians, 'live', $context->runId, $context->now);
+            unset($this->stops[$context]);
+        }
+        $context->log('fingerprint', ['round' => $state['round'], 'target' => $state['target'], 'nodes' => count($medians), 'stored' => $stored]);
     }
 
     /** @param array<string, mixed> $state @return array<string, mixed> */
@@ -302,10 +339,10 @@ final class RadioHuntEngine implements LiveEngine
     private function guide(array $state, LiveContext $context): array
     {
         $options = self::options($context);
-        $guide = $this->guideOf((string) $state['arm'], (float) $options['zone_radius_m']);
         $medians = $context->subject === null ? [] : $this->signals->nodeMedians(
             $context->subject, $context->now, (float) $options['window_seconds'], (float) $options['max_age_seconds'],
         );
+        $guide = $this->guideOf((string) $state['arm'], (float) $options['zone_radius_m'], $medians, $context);
 
         $targets = $this->targets($context);
         $goal = $targets[$state['target']];
@@ -336,6 +373,9 @@ final class RadioHuntEngine implements LiveEngine
                 'closeness' => $hint === null ? null : round($hint->closeness, 3),
                 'in_zone' => $hint?->inZone, 'trend' => $state['hint']['trend'] ?? null,
                 'position' => $hint?->position === null ? null : [round($hint->position[0], 2), round($hint->position[1], 2)],
+                'fix' => $hint?->fix === null ? null : [round($hint->fix[0], 2), round($hint->fix[1], 2)],
+                'alpha' => $hint?->alpha === null ? null : round($hint->alpha, 3),
+                'matched' => $hint?->matched,
             ]);
         }
 
@@ -459,13 +499,36 @@ final class RadioHuntEngine implements LiveEngine
         return new RadioModel($nodes);
     }
 
-    private function guideOf(string $arm, float $zoneRadius): Guide
+    /** @param list<array{node: string, rssi: float}> $medians */
+    private function guideOf(string $arm, float $zoneRadius, array $medians, LiveContext $context): Guide
     {
-        return match ($arm) {
-            'position' => new PositionGuide($zoneRadius),
-            'pattern' => new PatternGuide(),
-            default => new NoGuide(),
-        };
+        if ($arm === 'position') {
+            $heard = [];
+            foreach ($medians as $m) {
+                $heard[strtolower($m['node'])] = $m['rssi'];
+            }
+
+            return new PositionGuide($zoneRadius, $this->stopsOf($context), $heard);
+        }
+
+        return $arm === 'pattern' ? new PatternGuide() : new NoGuide();
+    }
+
+    /** The floor's stored stops at cards that have a surveyed position. */
+    private function stopsOf(LiveContext $context): Fingerprints
+    {
+        if (!isset($this->stops[$context])) {
+            $at = $this->positions($context);
+            $out = [];
+            foreach ($this->fingerprints->forFloor((string) (self::options($context)['floor'] ?? '')) as $stop) {
+                if (isset($at[$stop['target']])) {
+                    $out[] = ['target' => $stop['target'], 'x' => $at[$stop['target']][0], 'y' => $at[$stop['target']][1], 'medians' => $stop['medians']];
+                }
+            }
+            $this->stops[$context] = new Fingerprints($out);
+        }
+
+        return $this->stops[$context];
     }
 
     /** @param array<string, int> $weights */

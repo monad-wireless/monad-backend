@@ -84,7 +84,12 @@
    "walker": [
     9.872,
     6.164
-   ]
+   ],
+   "position_free_power": [
+    10.686574,
+    4.779638
+   ],
+   "offset_free_power": -0.415146
   },
   {
    "medians": [
@@ -129,7 +134,12 @@
    "walker": [
     9.733,
     7.201
-   ]
+   ],
+   "position_free_power": [
+    9.700704,
+    6.547713
+   ],
+   "offset_free_power": 0.241672
   },
   {
    "medians": [
@@ -174,7 +184,12 @@
    "walker": [
     10.674,
     6.437
-   ]
+   ],
+   "position_free_power": [
+    11.759457,
+    6.426796
+   ],
+   "offset_free_power": -0.375642
   },
   {
    "medians": [
@@ -215,7 +230,12 @@
    "walker": [
     11.586,
     1.771
-   ]
+   ],
+   "position_free_power": [
+    14.152774,
+    8.367952
+   ],
+   "offset_free_power": -4.264093
   },
   {
    "medians": [
@@ -264,7 +284,12 @@
    "walker": [
     14.398,
     6.241
-   ]
+   ],
+   "position_free_power": [
+    14.3007,
+    5.772758
+   ],
+   "offset_free_power": -0.086732
   },
   {
    "medians": [
@@ -309,7 +334,12 @@
    "walker": [
     14.045,
     7.428
-   ]
+   ],
+   "position_free_power": [
+    14.861184,
+    5.785595
+   ],
+   "offset_free_power": 0.102917
   },
   {
    "medians": [
@@ -354,7 +384,12 @@
    "walker": [
     12.953,
     8.933
-   ]
+   ],
+   "position_free_power": [
+    12.741242,
+    4.56022
+   ],
+   "offset_free_power": 1.630447
   },
   {
    "medians": [
@@ -403,7 +438,12 @@
    "walker": [
     10.771,
     11.686
-   ]
+   ],
+   "position_free_power": [
+    10.457487,
+    10.657863
+   ],
+   "offset_free_power": 0.274596
   },
   {
    "medians": [
@@ -448,7 +488,12 @@
    "walker": [
     17.744,
     9.224
-   ]
+   ],
+   "position_free_power": [
+    16.951055,
+    8.857425
+   ],
+   "offset_free_power": -0.261813
   },
   {
    "medians": [
@@ -493,7 +538,12 @@
    "walker": [
     17.091,
     9.469
-   ]
+   ],
+   "position_free_power": [
+    17.371916,
+    9.947091
+   ],
+   "offset_free_power": -0.695473
   },
   {
    "medians": [
@@ -538,7 +588,12 @@
    "walker": [
     18.871,
     10.223
-   ]
+   ],
+   "position_free_power": [
+    17.265949,
+    8.027851
+   ],
+   "offset_free_power": -1.310972
   },
   {
    "medians": [
@@ -579,7 +634,12 @@
    "walker": [
     20.982,
     17.256
-   ]
+   ],
+   "position_free_power": [
+    20.882787,
+    15.0938
+   ],
+   "offset_free_power": -1.479471
   },
   {
    "medians": [
@@ -624,7 +684,12 @@
    "walker": [
     17.873,
     17.952
-   ]
+   ],
+   "position_free_power": [
+    16.044256,
+    13.201514
+   ],
+   "offset_free_power": -1.340131
   },
   {
    "medians": [
@@ -657,7 +722,12 @@
    "walker": [
     18.253,
     18.102
-   ]
+   ],
+   "position_free_power": [
+    17.107906,
+    12.746501
+   ],
+   "offset_free_power": -3.80377
   },
   {
    "medians": [
@@ -702,7 +772,12 @@
    "walker": [
     18.389,
     13.522
-   ]
+   ],
+   "position_free_power": [
+    18.836902,
+    13.311904
+   ],
+   "offset_free_power": -0.369508
   },
   {
    "medians": [
@@ -747,7 +822,12 @@
    "walker": [
     15.17,
     12.233
-   ]
+   ],
+   "position_free_power": [
+    21.303081,
+    14.442418
+   ],
+   "offset_free_power": 1.928004
   },
   {
    "medians": [
@@ -792,7 +872,12 @@
    "walker": [
     14.233,
     13.022
-   ]
+   ],
+   "position_free_power": [
+    16.284489,
+    11.514199
+   ],
+   "offset_free_power": 0.801165
   },
   {
    "medians": [
@@ -837,7 +922,12 @@
    "walker": [
     11.7,
     15.005
-   ]
+   ],
+   "position_free_power": [
+    13.479015,
+    12.683382
+   ],
+   "offset_free_power": -1.423325
   },
   {
    "medians": [
@@ -886,7 +976,12 @@
    "walker": [
     9.671,
     11.738
-   ]
+   ],
+   "position_free_power": [
+    10.180776,
+    11.781967
+   ],
+   "offset_free_power": -0.093161
   },
   {
    "medians": [
@@ -935,7 +1030,12 @@
    "walker": [
     8.425,
     18.911
-   ]
+   ],
+   "position_free_power": [
+    10.30738,
+    17.650409
+   ],
+   "offset_free_power": 0.249247
   },
   {
    "medians": [
@@ -984,7 +1084,12 @@
    "walker": [
     8.25,
     17.638
-   ]
+   ],
+   "position_free_power": [
+    8.698713,
+    18.114215
+   ],
+   "offset_free_power": -0.753257
   },
   {
    "medians": [
@@ -1033,7 +1138,12 @@
    "walker": [
     7.643,
     18.34
-   ]
+   ],
+   "position_free_power": [
+    9.05285,
+    17.559123
+   ],
+   "offset_free_power": 0.217734
   },
   {
    "medians": [
@@ -1082,7 +1192,12 @@
    "walker": [
     5.816,
     15.487
-   ]
+   ],
+   "position_free_power": [
+    13.137499,
+    16.268149
+   ],
+   "offset_free_power": -1.251617
   },
   {
    "medians": [
@@ -1127,7 +1242,12 @@
    "walker": [
     6.001,
     12.121
-   ]
+   ],
+   "position_free_power": [
+    0.352275,
+    18.201761
+   ],
+   "offset_free_power": 3.413634
   },
   {
    "medians": [
@@ -1176,7 +1296,12 @@
    "walker": [
     7.596,
     9.967
-   ]
+   ],
+   "position_free_power": [
+    8.061648,
+    8.794659
+   ],
+   "offset_free_power": 1.030456
   },
   {
    "medians": [
@@ -1221,7 +1346,12 @@
    "walker": [
     4.603,
     8.578
-   ]
+   ],
+   "position_free_power": [
+    3.6646,
+    8.790243
+   ],
+   "offset_free_power": 0.521105
   },
   {
    "medians": [
@@ -1270,7 +1400,12 @@
    "walker": [
     6.315,
     12.441
-   ]
+   ],
+   "position_free_power": [
+    4.581875,
+    11.884957
+   ],
+   "offset_free_power": 1.72871
   },
   {
    "medians": [
@@ -1319,7 +1454,12 @@
    "walker": [
     1.351,
     19.384
-   ]
+   ],
+   "position_free_power": [
+    -1.106333,
+    16.389675
+   ],
+   "offset_free_power": 1.115047
   },
   {
    "medians": [
@@ -1368,7 +1508,12 @@
    "walker": [
     0.244,
     14.162
-   ]
+   ],
+   "position_free_power": [
+    -1.657908,
+    12.809056
+   ],
+   "offset_free_power": 0.253338
   },
   {
    "medians": [
@@ -1417,7 +1562,12 @@
    "walker": [
     2.919,
     11.486
-   ]
+   ],
+   "position_free_power": [
+    3.817112,
+    14.007279
+   ],
+   "offset_free_power": 2.227488
   },
   {
    "medians": [
@@ -1466,7 +1616,12 @@
    "walker": [
     2.962,
     8.391
-   ]
+   ],
+   "position_free_power": [
+    4.724791,
+    8.781189
+   ],
+   "offset_free_power": -0.041705
   },
   {
    "medians": [
@@ -1511,7 +1666,12 @@
    "walker": [
     0.01,
     6.137
-   ]
+   ],
+   "position_free_power": [
+    3.074403,
+    5.822885
+   ],
+   "offset_free_power": -1.7797
   },
   {
    "medians": [
@@ -1552,7 +1712,12 @@
    "walker": [
     2.622,
     5.321
-   ]
+   ],
+   "position_free_power": [
+    2.708664,
+    5.365727
+   ],
+   "offset_free_power": 0.018493
   },
   {
    "medians": [
@@ -1601,7 +1766,12 @@
    "walker": [
     8.328,
     5.072
-   ]
+   ],
+   "position_free_power": [
+    10.745952,
+    7.786045
+   ],
+   "offset_free_power": -0.657759
   },
   {
    "medians": [
@@ -1650,7 +1820,12 @@
    "walker": [
     10.997,
     17.484
-   ]
+   ],
+   "position_free_power": [
+    9.045589,
+    17.521248
+   ],
+   "offset_free_power": 0.077399
   },
   {
    "medians": [
@@ -1687,7 +1862,12 @@
    "walker": [
     11.554,
     18.96
-   ]
+   ],
+   "position_free_power": [
+    7.119537,
+    19.02613
+   ],
+   "offset_free_power": -0.779007
   },
   {
    "medians": [
@@ -1720,7 +1900,12 @@
    "walker": [
     11.752,
     19.157
-   ]
+   ],
+   "position_free_power": [
+    7.191073,
+    17.640535
+   ],
+   "offset_free_power": -3.16542
   },
   {
    "medians": [
@@ -1757,7 +1942,12 @@
    "walker": [
     10.839,
     18.999
-   ]
+   ],
+   "position_free_power": [
+    6.337094,
+    21.128962
+   ],
+   "offset_free_power": -1.784604
   },
   {
    "medians": [
@@ -1790,7 +1980,12 @@
    "walker": [
     10.192,
     21.076
-   ]
+   ],
+   "position_free_power": [
+    0.159258,
+    26.354272
+   ],
+   "offset_free_power": 2.522521
   },
   {
    "medians": [
@@ -1815,7 +2010,12 @@
    "walker": [
     9.034,
     22.655
-   ]
+   ],
+   "position_free_power": [
+    1.987077,
+    22.721237
+   ],
+   "offset_free_power": -2.212428
   },
   {
    "medians": [
@@ -1864,7 +2064,14 @@
    "walker": [
     8.173,
     19.701
-   ]
+   ],
+   "position_free_power": [
+    8.387886,
+    22.201438
+   ],
+   "offset_free_power": -0.551973
   }
- ]
+ ],
+ "source_free_power": "lab_atlas.trilaterate_free_power from the weighted centroid, same windows; notebooks/studies/2026-12-11-open-day-radio-hunt/fixture_free_power.py in monad-knowledge",
+ "free_power_prior_sd_db": 6.0
 }

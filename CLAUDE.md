@@ -70,9 +70,21 @@ server class and no app release. A new widget needs a new capability token.
   server's half of the evidence. A resent event id is handled once and acknowledged again.
 - **`TargetAllocator`** gives players of one pool different resources through `quest_live_leases`;
   a lease expires by itself when a phone goes away.
-- **Guidance** lives in `Guidance/`: `RadioModel` is a port of `lab_atlas.trilaterate` (same
-  constants, pinned by `tests/fixtures/live/radio-model.json`), arms `position`, `pattern`, `none`.
-  Every hint that was shown is logged with the estimate behind it.
+- **Guidance** lives in `Guidance/`: `RadioModel` is a port of `lab_atlas.trilaterate_free_power`
+  (same constants, pinned by `tests/fixtures/live/radio-model.json`, key `position_free_power`),
+  arms `position`, `pattern`, `none`. Every hint that was shown is logged with the estimate behind it.
+  Since 2026-12-13 `locate()` solves for the phone's power offset too (prior SD 6 dB, soft bound 4 m
+  outside the node box): on the Open Day replay Android fixes went from a median 10.1 m to 2.6 m from
+  the scanned card, iPhone unchanged (monad-knowledge study `2026-12-11-open-day-radio-hunt`,
+  `validate_free_power.py`). Regenerate the fixture with that study's `fixture_free_power.py`.
+- **Stored stops (since 2026-12-13):** a completed hold writes its median RSSI per node to
+  `radio_fingerprints` (event `fingerprint`; fewer than 4 nodes is logged, not stored). The position
+  arm matches what is heard now against the floor's stops (`Guidance\Fingerprints`, newest 20 per
+  card, no match below 5 cards) and blends the match into the fix; the `hint` row then carries `fix`,
+  `alpha` and `matched`. Seed a floor with `app:live:fingerprints:import <file> --apply` (replaces
+  that floor's seed rows only). Parity fixture `tests/fixtures/live/fingerprints.json`, regenerated
+  by the same study's `fixture_fingerprint.py`. A test that truncates `quest_live_runs` must list
+  `radio_fingerprints` too (it references the run).
 - **Capability `quest.live.v1` is strict**, as `observe.room_sweep.v1` is: withheld from the listing
   and refused at start when the handset declares nothing, because an older build draws the step as
   an instruction card.
@@ -236,6 +248,15 @@ php vendor/bin/phpunit
 
 Integration tests run against a real PostgreSQL on purpose: the idempotency guarantee *is* a unique
 index, and a double that returns whatever it was told cannot fail the way the database can.
+
+## Versioning (since 2026-12-13)
+
+`backend/monad-backend/VERSION` (one line, `X.Y.Z`) is the only place the release version lives;
+`GET /api/health` reports it. `CHANGELOG.md` at the repository root has one entry per version and
+the rules for major, minor and patch. Bump once per batch of server changes (src, migrations, config,
+templates, the console bundle, composer files, the Dockerfile), never for tests or docs alone. A
+pushed tag `X.Y.Z` makes the Docker workflow publish `ghcr.io/monad-wireless/monad-backend:X.Y.Z`.
+In monad-knowledge the `backend-version-bump` skill holds the procedure.
 
 ## Lab bundle
 

@@ -9,6 +9,9 @@ namespace App\Quest\Live\Guidance;
  *
  * On the one registered walk (28 Aug 2026, halves cross-fitted) its "warmer / colder" was right 80 %
  * of the time when the true distance had changed by at least 1.5 m in 6 s.
+ *
+ * Since 2026-12-13, given stored stops (`Fingerprints`) and the node medians heard now, the fix is
+ * blended towards the matching card before the distance is taken. Without stops it is unchanged.
  */
 final class PositionGuide implements Guide
 {
@@ -22,8 +25,12 @@ final class PositionGuide implements Guide
      */
     private const LEAVE_MARGIN = 0.5;
 
-    public function __construct(private readonly float $zoneRadius = 4.0)
-    {
+    /** @param array<string, float> $heard node => median dBm of the same window as the observations */
+    public function __construct(
+        private readonly float $zoneRadius = 4.0,
+        private readonly ?Fingerprints $fingerprints = null,
+        private readonly array $heard = [],
+    ) {
     }
 
     public function key(): string
@@ -38,10 +45,12 @@ final class PositionGuide implements Guide
 
     public function hint(RadioModel $model, array $observations, array $target, array $others, bool $wasInZone): ?Hint
     {
-        $at = $model->locate($observations);
-        if ($at === null) {
+        $fix = $model->locate($observations);
+        if ($fix === null) {
             return null;
         }
+        $blend = $this->fingerprints?->blend($this->heard, $fix);
+        $at = $blend['position'] ?? $fix;
         $distance = hypot($at[0] - $target[0], $at[1] - $target[1]);
 
         return new Hint(
@@ -49,6 +58,9 @@ final class PositionGuide implements Guide
             measure: $distance,
             inZone: $distance <= $this->zoneRadius + ($wasInZone ? self::LEAVE_MARGIN : 0.0),
             position: $at,
+            fix: $blend === null ? null : $fix,
+            alpha: $blend['alpha'] ?? null,
+            matched: $blend['card'] ?? null,
         );
     }
 }

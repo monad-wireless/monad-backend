@@ -19,6 +19,7 @@ use App\Quest\Live\LiveRunService;
 use App\Quest\Live\LiveStore;
 use App\Quest\Live\Questions\QuestionsEngine;
 use App\Quest\Live\RadioHunt\RadioHuntEngine;
+use App\Quest\Live\Signal\FingerprintStore;
 use App\Quest\Live\Signal\SightingStore;
 use App\Quest\Live\TargetAllocator;
 use App\Repository\LabPlacementRepository;
@@ -44,6 +45,7 @@ final class LiveRunFlowTest extends KernelTestCase
     private LiveRunService $live;
     private LiveStore $store;
     private SightingStore $sightings;
+    private FingerprintStore $fingerprints;
 
     protected function setUp(): void
     {
@@ -54,8 +56,9 @@ final class LiveRunFlowTest extends KernelTestCase
         $this->clock = new MockClock('2026-12-11 10:00:00 UTC');
         $this->store = new LiveStore($this->db);
         $this->sightings = new SightingStore($this->db);
+        $this->fingerprints = new FingerprintStore($this->db);
         $this->live = new LiveRunService($this->em, $this->db, $this->store, $this->clock, [
-            new RadioHuntEngine($this->sightings, new TargetAllocator($this->db), $container->get(LabPlacementRepository::class)),
+            new RadioHuntEngine($this->sightings, new TargetAllocator($this->db), $container->get(LabPlacementRepository::class), $this->fingerprints),
             new QuestionsEngine(),
         ]);
         $this->scrub();
@@ -155,6 +158,85 @@ final class LiveRunFlowTest extends KernelTestCase
             self::assertSame($n, $kinds[$kind] ?? 0, $kind);
         }
         self::assertGreaterThan(5, $kinds['hint']);
+    }
+
+    public function testAHoldIsStoredAsAStopAtItsCard(): void
+    {
+        [$user, $step] = $this->start($this->hunt(['rounds' => 2, 'crew_question' => null, 'count_question' => null]));
+        $subject = Uuid::v4()->toRfc4122();
+        $answer = $this->sync($user, $step, [], $subject);
+        self::assertSame('seek', $answer['phase']);
+        $goal = $this->target($step);
+        [$gx, $gy] = self::CARDS[strtoupper($goal)];
+
+        $this->clock->sleep(40);
+        foreach ([0, 1, 2] as $_) {
+            $this->clock->sleep(2);
+            $this->heard($subject, $gx, $gy);
+        }
+        self::assertSame('hold', $this->sync($user, $step, [$this->event('scan', ['widget' => 'scan-1', 'value' => $this->code($goal)])], $subject)['phase']);
+        $answer = $this->sync($user, $step, [$this->event('hold_done', ['widget' => 'hold-1', 'seconds' => 30])], $subject);
+        self::assertSame('seek', $answer['phase']);
+
+        $rows = $this->db->fetchAllAssociative('SELECT target, nodes, source, run_id, medians FROM radio_fingerprints WHERE floor = ?', [self::FLOOR]);
+        self::assertCount(1, $rows);
+        self::assertSame($goal, $rows[0]['target']);
+        self::assertSame(count(self::NODES), (int) $rows[0]['nodes']);
+        self::assertSame('live', $rows[0]['source']);
+        self::assertSame($answer['run_id'], $rows[0]['run_id']);
+        $medians = json_decode((string) $rows[0]['medians'], true);
+        self::assertEqualsWithDelta(-62.11 - 12.15 * log10(hypot($gx, $gy)), $medians['monad91'], 0.6, 'the median of what monad91 heard at the card');
+
+        $logged = array_values(array_filter($this->store->timeline($answer['run_id']), static fn (array $e): bool => $e['kind'] === 'fingerprint'));
+        self::assertCount(1, $logged);
+        self::assertTrue($logged[0]['payload']['stored']);
+        self::assertSame(count(self::NODES), $logged[0]['payload']['nodes']);
+    }
+
+    public function testStoredStopsAreMatchedAndLoggedBesideTheFix(): void
+    {
+        // Five cards with stops (one of them is not a target), so the match may speak.
+        $this->em->persist(new LabPlacement('LT-FP-5', LabPlacement::KIND_CARD, self::FLOOR, 'test', 10.0, 4.0, Uuid::v4()));
+        $this->em->flush();
+        $cards = self::CARDS + ['LT-FP-5' => [10.0, 4.0]];
+        $at = (float) $this->clock->now()->format('U');
+        $this->fingerprints->replaceSeeds(self::FLOOR, array_map(fn (string $key): array => [
+            'target' => $key, 'medians' => $this->pattern(...$cards[$key]), 'at' => $at - 86_400,
+        ], array_keys($cards)));
+
+        [$user, $step] = $this->start($this->hunt(['rounds' => 1, 'crew_question' => null, 'count_question' => null]));
+        $subject = Uuid::v4()->toRfc4122();
+        $this->sync($user, $step, [], $subject);
+        $goal = $this->target($step);
+        [$gx, $gy] = self::CARDS[strtoupper($goal)];
+        $this->clock->sleep(3);
+        $this->heard($subject, $gx, $gy);
+        $answer = $this->sync($user, $step, [], $subject);
+
+        $hints = array_values(array_filter($this->store->timeline($answer['run_id']), static fn (array $e): bool => $e['kind'] === 'hint' && $e['payload']['alpha'] !== null));
+        self::assertNotEmpty($hints, 'a hint with a match was logged');
+        $last = end($hints)['payload'];
+        self::assertSame($goal, $last['matched']);
+        self::assertGreaterThan(0.5, $last['alpha']);
+        self::assertNotNull($last['fix'], 'the unblended fix is logged beside the estimate');
+        self::assertNotSame($last['fix'], $last['position']);
+    }
+
+    public function testSeedsAreReplacedAndOldStopsAgeOut(): void
+    {
+        $medians = ['monad91' => -60.0, 'monad92' => -70.0, 'monad93' => -75.0, 'monad94' => -66.0];
+        $t0 = 1_765_000_000.0;
+        foreach (range(1, FingerprintStore::KEEP_PER_TARGET + 2) as $k) {
+            $this->fingerprints->add(self::FLOOR, 'LT-FP-1', $medians + ['monad95' => (float) -$k], 'live', null, $t0 + $k);
+        }
+        $this->fingerprints->replaceSeeds(self::FLOOR, [['target' => 'lt-fp-2', 'medians' => $medians, 'at' => $t0]]);
+        $this->fingerprints->replaceSeeds(self::FLOOR, [['target' => 'lt-fp-3', 'medians' => $medians, 'at' => $t0]]);
+
+        $stops = $this->fingerprints->forFloor(self::FLOOR);
+        $first = array_values(array_filter($stops, static fn (array $s): bool => $s['target'] === 'lt-fp-1'));
+        self::assertCount(FingerprintStore::KEEP_PER_TARGET, $first);
+        self::assertSame(-(float) (FingerprintStore::KEEP_PER_TARGET + 2), $first[0]['medians']['monad95'], 'newest first');
+        self::assertSame(['lt-fp-1', 'lt-fp-3'], array_values(array_unique(array_column($stops, 'target'))), 'the second seed import replaced the first');
     }
 
     public function testARetriedEventIsHandledOnce(): void
@@ -331,10 +413,20 @@ final class LiveRunFlowTest extends KernelTestCase
     private function heard(string $subject, float $x, float $y): void
     {
         $now = (float) $this->clock->now()->format('U.u');
-        foreach (self::NODES as $node => [$nx, $ny]) {
-            $rssi = (int) round(-62.11 - 12.15 * log10(max(0.5, hypot($x - $nx, $y - $ny))));
-            $this->sightings->record($node, [[$subject, $now - 1.0, $rssi], [$subject, $now - 0.5, $rssi]], $now);
+        foreach ($this->pattern($x, $y) as $node => $rssi) {
+            $this->sightings->record($node, [[$subject, $now - 1.0, (int) $rssi], [$subject, $now - 0.5, (int) $rssi]], $now);
         }
+    }
+
+    /** @return array<string, float> node => the whole dBm the model gives for a phone at (x, y) */
+    private function pattern(float $x, float $y): array
+    {
+        $out = [];
+        foreach (self::NODES as $node => [$nx, $ny]) {
+            $out[$node] = round(-62.11 - 12.15 * log10(max(0.5, hypot($x - $nx, $y - $ny))));
+        }
+
+        return $out;
     }
 
     private function makeUser(): User
@@ -374,6 +466,7 @@ final class LiveRunFlowTest extends KernelTestCase
         $quests = 'SELECT id FROM quests WHERE name LIKE ' . $this->db->quote(self::QUEST_PREFIX . '%');
         $enrollments = "SELECT id FROM quest_enrollments WHERE quest_id IN ($quests)";
         $this->db->executeStatement("DELETE FROM live_sightings");
+        $this->db->executeStatement('DELETE FROM radio_fingerprints WHERE floor = ?', [self::FLOOR]);
         $this->db->executeStatement('DELETE FROM quest_live_leases WHERE pool = ?', [self::POOL]);
         $this->db->executeStatement("DELETE FROM quest_step_completions WHERE enrollment_id IN ($enrollments)");
         $this->db->executeStatement("DELETE FROM quest_enrollments WHERE quest_id IN ($quests)");

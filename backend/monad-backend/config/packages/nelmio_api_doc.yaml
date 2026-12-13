@@ -55,6 +55,7 @@ nelmio_api_doc:
                     properties:
                         status: { type: string, enum: [healthy, degraded] }
                         database: { type: boolean }
+                        version: { type: string, nullable: true, description: 'Release in the image (VERSION file, X.Y.Z); null when the image has none' }
                         timestamp: { type: string, format: date-time }
                 # App\Quest\QuestAvailability. A closed reason vocabulary: the app and the public
                 # pages branch on it.

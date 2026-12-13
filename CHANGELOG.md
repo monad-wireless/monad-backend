@@ -1,0 +1,49 @@
+# Changelog
+
+One entry per release. The version lives in `backend/monad-backend/VERSION` only; the image carries
+that file and `GET /api/health` reports it as `version`. Nothing else holds the number
+(`composer.json` has no `version` field, and keeps none).
+
+Versions follow SemVer. While the series is 0.x:
+
+| Change | Bump |
+|---|---|
+| Breaks an existing client: a route, field, MCP tool or capability token removed or renamed, a field's meaning changed, a migration that drops, renames or narrows what a client reads | minor, and the line starts **Breaking:** |
+| New route, field, MCP tool, live engine or command, an additive migration, or a change in what the server computes or records | minor |
+| A fix that changes no contract and no recorded data | patch |
+
+1.0.0 comes when the researcher declares the API stable. A change in what the server records (for
+example the solver behind the radio hunt's `hint` positions) is a minor bump even when no client
+breaks: the version is how a game day's evidence names the server that produced it.
+
+To release: after the merge, push the tag `X.Y.Z` (no `v`). The Docker build workflow publishes
+`ghcr.io/monad-wireless/monad-backend:X.Y.Z` for it. Never reuse a version that was tagged.
+
+Line prefixes: **Breaking:**, **Schema:** (a migration), **Recorded data:** (what the evidence
+means from this version on), **Deploy:** (an operator step beyond the image).
+
+## 0.2.0 — 2026-12-13
+
+- **Recorded data:** `RadioModel::locate` solves for the phone's power offset as a third unknown
+  (prior SD 6 dB, soft bound 4 m outside the node box), a port of monad-knowledge
+  `lab_atlas.trilaterate_free_power`. From this version on, radio-hunt `hint` positions come from
+  this solver. Replayed on the Open Day scans: Android median error 10.1 → 2.6 m, iPhone 1.80 →
+  1.75 m (study `2026-12-11-open-day-radio-hunt`).
+- **Recorded data:** a completed radio-hunt hold stores its median RSSI per node as a stop
+  (event `fingerprint`). The position arm matches what is heard against the floor's stops
+  (`Guidance\Fingerprints`: newest 20 per card, no match below 5 cards) and blends the match into
+  the fix. `hint` rows gain `fix`, `alpha` and `matched`.
+- **Schema:** `radio_fingerprints` (`Version20261213130000`), additive.
+- Command `app:live:fingerprints:import <file> [--apply]`: replaces one floor's seed stops, keeps
+  the live ones.
+- `GET /api/health` reports `version`.
+- Tests: parity fixtures `tests/fixtures/live/fingerprints.json` and new keys in `radio-model.json`;
+  a test that truncates `quest_live_runs` lists `radio_fingerprints` too.
+- **Deploy:** once after the image, seed the Open Day stops from monad-knowledge `infra/ansible`:
+  `ansible-playbook playbooks/monad-api.yml --tags fingerprints`. Without a seed the blend stays off
+  until five cards have stops from live games.
+
+## 0.1.0 — 2026-12-13 (baseline)
+
+- The state at commit `7a24a6a` ("Admin notifications"). Earlier history is in the git log; nothing
+  before this entry carries a version.
