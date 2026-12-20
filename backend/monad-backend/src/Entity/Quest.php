@@ -464,14 +464,22 @@ class Quest
      * Degrades to null rather than throwing on a malformed policy, on the same rule
      * as {@see setAudience()}: a bad policy costs the variation, never the quest.
      *
+     * IP-187: the draw is uniform among the routes that `$walked` holds the fewest
+     * times, so after N counted runs of one account the route counts differ by at most
+     * one. `$walked` is the realised routes of that account's counted runs; a route is
+     * the same route when its keys are equal in order. A walked route that is not in the
+     * pool (a regenerated pool) is ignored. With no history every route has count zero
+     * and the draw is the uniform one.
+     *
+     * @param list<list<string>> $walked
      * @return list<string>|null
      */
-    public function drawRoute(?\Random\Randomizer $randomizer = null): ?array
+    public function drawRoute(array $walked = [], ?\Random\Randomizer $randomizer = null): ?array
     {
-        $policy = $this->routePolicy;
-        if ($policy === null || ($policy['mode'] ?? 'fixed') !== 'pool') {
+        if (!$this->drawsFromRoutePool()) {
             return null;
         }
+        $policy = $this->routePolicy;
 
         $routes = $policy['routes'] ?? null;
         if (!is_array($routes) || $routes === []) {
@@ -483,10 +491,35 @@ class Quest
             return null;
         }
 
-        $randomizer ??= new \Random\Randomizer();
-        $chosen = $routes[$randomizer->getInt(0, count($routes) - 1)];
+        $normalise = static fn (array $route): array => array_values(array_map(static fn ($k): string => (string) $k, $route));
+        $routes = array_map($normalise, $routes);
 
-        return array_values(array_map(static fn ($k): string => (string) $k, $chosen));
+        // Count by the key list itself. Two identical pool routes share one count.
+        $timesWalked = [];
+        foreach ($walked as $route) {
+            if (is_array($route) && $route !== []) {
+                $id = json_encode($normalise($route));
+                $timesWalked[$id] = ($timesWalked[$id] ?? 0) + 1;
+            }
+        }
+        $counts = array_map(static fn (array $route): int => $timesWalked[json_encode($route)] ?? 0, $routes);
+        $fewest = min($counts);
+        $candidates = array_keys($counts, $fewest, true);
+
+        $randomizer ??= new \Random\Randomizer();
+
+        return $routes[$candidates[$randomizer->getInt(0, count($candidates) - 1)]];
+    }
+
+    /**
+     * True when a run of this quest draws its order from a route pool (IP-145).
+     *
+     * The start path asks this before it reads the account's history, so a quest
+     * without a pool costs no extra query.
+     */
+    public function drawsFromRoutePool(): bool
+    {
+        return $this->routePolicy !== null && ($this->routePolicy['mode'] ?? 'fixed') === 'pool';
     }
 
     /**

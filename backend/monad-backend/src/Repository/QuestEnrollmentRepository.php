@@ -177,6 +177,40 @@ class QuestEnrollmentRepository extends ServiceEntityRepository
     }
 
     /**
+     * The realised routes of one account's counted runs of a quest (IP-187).
+     *
+     * A counted run is COMPLETED and not quarantined. An open or abandoned run does not
+     * count, so a run that was started and dropped does not use up its route; a run the
+     * operator quarantines returns its route to the draw.
+     *
+     * @return list<list<string>>
+     */
+    public function findCountedRoutes(User $user, Quest $quest): array
+    {
+        $rows = $this->createQueryBuilder('e')
+            ->select('e.realisedSteps AS route')
+            ->andWhere('e.user = :user')
+            ->andWhere('e.quest = :quest')
+            ->andWhere('e.status = :status')
+            ->andWhere('e.quarantinedAt IS NULL')
+            ->andWhere('e.realisedSteps IS NOT NULL')
+            ->setParameter('user', $user)
+            ->setParameter('quest', $quest)
+            ->setParameter('status', QuestEnrollmentStatus::COMPLETED)
+            ->getQuery()
+            ->getArrayResult();
+
+        $out = [];
+        foreach ($rows as $row) {
+            if (is_array($row['route']) && $row['route'] !== []) {
+                $out[] = array_values(array_map('strval', $row['route']));
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Completed runs per device slug for one user — the passport (IP-128).
      *
      * A stamp is a completed enrollment at a device, derived rather than stored:

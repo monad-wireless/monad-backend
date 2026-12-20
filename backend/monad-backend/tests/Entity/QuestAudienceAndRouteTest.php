@@ -86,8 +86,8 @@ class QuestAudienceAndRouteTest extends TestCase
             'routes' => [['a'], ['b'], ['c'], ['d']],
         ]);
 
-        $first = $quest->drawRoute(new Randomizer(new Mt19937(1)));
-        $again = $quest->drawRoute(new Randomizer(new Mt19937(1)));
+        $first = $quest->drawRoute(randomizer: new Randomizer(new Mt19937(1)));
+        $again = $quest->drawRoute(randomizer: new Randomizer(new Mt19937(1)));
 
         self::assertSame($first, $again);
     }
