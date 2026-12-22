@@ -15,7 +15,7 @@ jobs:
       # env takes every value from the committed .env.test; the dev env would need real ones.
       APP_ENV: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Symfony's runtime refuses to boot without a .env file, and the real one is gitignored. Same
       # minimal file the Dockerfile writes; every value still comes from .env.test or the step env.
@@ -94,7 +94,7 @@ jobs:
       DATABASE_URL: postgresql://monad:monad@127.0.0.1:5432/monad?serverVersion=16&charset=utf8
       APP_ENV: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # See the static job: no .env, no kernel boot, so the post-install cache:clear would stop.
       - name: Create .env
@@ -156,7 +156,7 @@ jobs:
           --health-cmd "pg_isready -U monad" --health-interval 5s
           --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build image
         run: docker build -t monad-api:ci ./backend/monad-backend
