@@ -18,6 +18,11 @@ security:
                 password_path: password
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
+            # Public, and it signs in the same superadmin accounts as /admin/login (2026-12-29).
+            # The two limits are `api_login_account` and `api_login_address` in rate_limiter.yaml.
+            # Only failures count. JWTAuthenticationFailureListener answers 429 AUTH_015.
+            login_throttling:
+                limiter: app.api_login_limiter
 
         register:
             pattern: ^/api/auth/register

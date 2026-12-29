@@ -67,6 +67,7 @@ All error responses follow this structure:
 | 400 | `VALIDATION_103` | Password is required |
 | 400 | `VALIDATION_104` | Password cannot be empty |
 | 401 | `AUTH_001` | Invalid email or password |
+| 429 | `AUTH_015` | Too many failed sign-ins (5 per account and address, 100 per address, in 15 minutes). `Retry-After` holds the wait in seconds |
 
 ### Example Error Responses
 

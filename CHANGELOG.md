@@ -22,6 +22,15 @@ To release: after the merge, push the tag `X.Y.Z` (no `v`). The Docker build wor
 Line prefixes: **Breaking:**, **Schema:** (a migration), **Recorded data:** (what the evidence
 means from this version on), **Deploy:** (an operator step beyond the image).
 
+## 0.4.0 — 2026-12-29
+
+- `POST /api/auth/login` refuses password guessing: 5 failures per account and client IP in 15
+  minutes, and 100 failures per client IP over all accounts (`login_throttling` on the `login`
+  firewall, limits in `rate_limiter.yaml`). A refused sign-in answers HTTP 429 with `AUTH_015`, the
+  wait in the message and in `Retry-After`. That status is new on this route, so this is a minor
+  version. Only failures count. A correct password is also refused until the window ends.
+- Test: `tests/Controller/ApiLoginThrottlingTest.php`.
+
 ## 0.3.1 — 2026-12-29
 
 - The admin login (`/admin/login`, public since 2026-09-18) refuses password guessing: 5 failures

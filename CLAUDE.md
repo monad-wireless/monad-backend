@@ -121,7 +121,9 @@ Symfony Form component were removed that day). Session-authenticated, `ROLE_SUPE
 **Published on the public Internet since 2026-09-18** at `https://api.monad.dubec.dev/admin`, by the
 researcher's decision; the vhost 404'd it until then. The login form is the only gate. Since
 0.3.1 (2026-12-29) `login_throttling` on the `admin` firewall refuses after 5 failures per account and
-client IP in 15 minutes, and after 25 per client IP. `/api/auth/login` has no such limit.
+client IP in 15 minutes, and after 25 per client IP. Since 0.4.0 `/api/auth/login` has the same
+per-account limit and 100 failures per client IP (a room of participants shares one address), and
+answers 429 `AUTH_015` with `Retry-After`.
 
 | Path | What |
 |---|---|

@@ -49,6 +49,13 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
+    # Failed sign-ins at /api/auth/login: Symfony's own limiter with our two limits
+    # (config/packages/rate_limiter.yaml). The secret only hashes the address and account names.
+    app.api_login_limiter:
+        class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter
+        autowire: false
+        arguments: ['@limiter.api_login_address', '@limiter.api_login_account', '%kernel.secret%']
+
     # S3 Service configuration
     # Object storage is Hetzner Object Storage — the same tenancy the csid fleet captures and the
     # simulation artefacts live in, addressed by the same HETZNER_S3_* variables monad-knowledge

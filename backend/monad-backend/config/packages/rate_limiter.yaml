@@ -7,6 +7,11 @@
 # purpose: an open day puts every visitor's phone behind one or two NAT addresses (eduroam, the
 # mobile carrier), and each visitor makes two calls (preview, join). 300 per sliding 10 minutes per
 # IP still stops a script from emptying a pass. The pass's own cap and window are the real bound.
+#
+# 2026-12-29 — failed sign-ins at `/api/auth/login` (the `login` firewall in security.yaml). 5 per
+# account and client IP in 15 minutes, as on /admin/login. 100 per client IP over all accounts, not
+# the admin form's 25: a room of participants shares one or two NAT addresses, and their mistyped
+# passwords add up. A correct sign-in costs nothing, but it is refused while a limit is reached.
 framework:
     rate_limiter:
         join:
@@ -17,6 +22,14 @@ framework:
             policy: sliding_window
             limit: 300
             interval: '10 minutes'
+        api_login_account:
+            policy: fixed_window
+            limit: 5
+            interval: '15 minutes'
+        api_login_address:
+            policy: fixed_window
+            limit: 100
+            interval: '15 minutes'
 
 # The default storage is the app cache pool, which in the test env is the filesystem under
 # var/cache/test and would carry counts from one test run into the next. In memory, the counts
@@ -33,6 +46,16 @@ when@test:
                 policy: sliding_window
                 limit: 300
                 interval: '10 minutes'
+                storage_service: 'Symfony\Component\RateLimiter\Storage\InMemoryStorage'
+            api_login_account:
+                policy: fixed_window
+                limit: 5
+                interval: '15 minutes'
+                storage_service: 'Symfony\Component\RateLimiter\Storage\InMemoryStorage'
+            api_login_address:
+                policy: fixed_window
+                limit: 100
+                interval: '15 minutes'
                 storage_service: 'Symfony\Component\RateLimiter\Storage\InMemoryStorage'
     services:
         Symfony\Component\RateLimiter\Storage\InMemoryStorage: ~

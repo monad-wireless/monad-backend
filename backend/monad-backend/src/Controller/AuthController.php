@@ -227,6 +227,7 @@ class AuthController extends AbstractController
             ]
         )
     )]
+    #[OA\Response(response: 429, description: 'AUTH_015, too many failed sign-ins for this account or from this address. Retry-After holds the wait in seconds')]
     public function loginCheck(): JsonResponse
     {
         // This method can be blank - it will be intercepted by the json_login firewall
