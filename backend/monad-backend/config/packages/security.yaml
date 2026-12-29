@@ -46,9 +46,10 @@ security:
         # operator has, and storing a JWT in localStorage to fake one would be a downgrade.
         # Session cookies also mean the logout below actually ends the session server-side.
         #
-        # Reachability is narrowed a second time outside the application: nginx serves /admin only
-        # to the Headscale tailnet (roles/monad_api). Login is the authentication; the tailnet is
-        # the reason a credential-stuffing bot never reaches the login at all.
+        # Public on the Internet since 2026-09-18 (api.monad.dubec.dev/admin), so this login is the
+        # only gate. `login_throttling` bounds password guessing (2026-12-29): 5 failures per
+        # account and client IP in 15 minutes, and 25 failures per client IP over all accounts
+        # (Symfony's default, 5 x max_attempts). The client IP is the one the trusted proxy forwards.
         admin:
             pattern: ^/admin
             lazy: true
@@ -60,6 +61,9 @@ security:
                 check_path: admin_login
                 default_target_path: admin
                 enable_csrf: true
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
             logout:
                 path: admin_logout
                 target: admin_login
@@ -92,7 +96,7 @@ security:
         - { path: ^/admin, roles: ROLE_SUPERADMIN }
 
         # Authoring lab content is an administrative act, so it takes the same role the panel
-        # does. Like /admin, nginx serves this on the tailnet only.
+        # does. Unlike /admin, nginx serves this on the tailnet only (the public vhost answers 404).
         - { path: ^/mcp, roles: ROLE_SUPERADMIN }
 
         # Liveness must not require a token: the container HEALTHCHECK, the host nginx upstream

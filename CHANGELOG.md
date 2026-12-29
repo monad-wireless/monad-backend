@@ -22,6 +22,14 @@ To release: after the merge, push the tag `X.Y.Z` (no `v`). The Docker build wor
 Line prefixes: **Breaking:**, **Schema:** (a migration), **Recorded data:** (what the evidence
 means from this version on), **Deploy:** (an operator step beyond the image).
 
+## 0.3.1 — 2026-12-29
+
+- The admin login (`/admin/login`, public since 2026-09-18) refuses password guessing: 5 failures
+  per account and client IP in 15 minutes, and 25 failures per client IP over all accounts
+  (`login_throttling` on the `admin` firewall). The login page shows Symfony's "Too many failed
+  login attempts" message. `/api/auth/login` and `/mcp` are unchanged.
+- Test: `tests/Controller/Admin/AdminLoginThrottlingTest.php`.
+
 ## 0.3.0 — 2026-12-19
 
 - **Recorded data:** the start of a pooled quest draws uniformly among the routes that the account

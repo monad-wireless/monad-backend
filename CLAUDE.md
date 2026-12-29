@@ -119,8 +119,9 @@ docker exec -it monad_api php bin/console app:lab-sessions:backfill             
 **The console** (a Vue 3 SPA, since 2026-12-11 the only admin; EasyAdmin, its CRUD pages and the
 Symfony Form component were removed that day). Session-authenticated, `ROLE_SUPERADMIN` only.
 **Published on the public Internet since 2026-09-18** at `https://api.monad.dubec.dev/admin`, by the
-researcher's decision; the vhost 404'd it until then. The login form is the only gate, and it
-carries no rate limiter: `config/packages/rate_limiter.yaml` throttles `POST /join` and nothing else.
+researcher's decision; the vhost 404'd it until then. The login form is the only gate. Since
+0.3.1 (2026-12-29) `login_throttling` on the `admin` firewall refuses after 5 failures per account and
+client IP in 15 minutes, and after 25 per client IP. `/api/auth/login` has no such limit.
 
 | Path | What |
 |---|---|
